@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "PCController",
+    "name": "Remote PC",
     "slug": "PCController",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/pc_controller.png",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
+    "newArchEnabled": false,
     "splash": {
       "image": "./assets/pc_controller.png",
       "resizeMode": "contain",
@@ -16,6 +16,8 @@
       "supportsTablet": true
     },
     "android": {
+      "usesCleartextTraffic": true,
+      "networkSecurityConfig": "./network_security_config.xml",
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE",
@@ -31,15 +33,28 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.adnane46.PCController",
-      "usesCleartextTraffic": true
+      "package": "com.adnane46.PCController"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-secure-store",
-      "expo-location"
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Required to scan the local network for PCs.",
+          "locationWhenInUsePermission": "Required to scan the local network for PCs."
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "extra": {
       "eas": {

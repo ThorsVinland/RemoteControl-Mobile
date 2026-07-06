@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Location from 'expo-location';
+import NetInfo from '@react-native-community/netinfo';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
 import { usePCScanner } from '../hooks/usePCScanner';
@@ -30,6 +32,50 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   useEffect(() => {
     loadSavedPCs();
   }, [loadSavedPCs]);
+
+  const testDirectPing = async () => {
+    try {
+      const result = await ApiService.ping('192.168.1.37');
+      Alert.alert('Direct Ping', '✅ Found: ' + result);
+    } catch (e: any) {
+      Alert.alert('Direct Ping', '❌ Failed: ' + e.message);
+    }
+  };
+
+  const testDirectFetch = async () => {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const response = await fetch('http://192.168.1.37:5000/ping', {
+        signal: controller.signal
+      });
+      clearTimeout(timeout);
+      const text = await response.text();
+      Alert.alert('Direct Fetch', '✅ Response: ' + text + '\nStatus: ' + response.status);
+    } catch (e: any) {
+      Alert.alert('Direct Fetch', '❌ Error: ' + e.message + '\nType: ' + e.name);
+    }
+  };
+
+  const debugNetwork = async () => {
+    try {
+      const locPerm = await Location.getForegroundPermissionsAsync();
+      const netInfo = await NetInfo.fetch();
+
+      Alert.alert(
+        'Network Debug',
+        'Permission: ' + locPerm.status + '\n' +
+        'Granted: ' + locPerm.granted + '\n' +
+        'Type: ' + netInfo.type + '\n' +
+        'Connected: ' + netInfo.isConnected + '\n' +
+        'IP: ' + (netInfo.details as any)?.ipAddress + '\n' +
+        'Subnet: ' + (netInfo.details as any)?.subnet + '\n' +
+        'SSID: ' + (netInfo.details as any)?.ssid
+      );
+    } catch (e: any) {
+      Alert.alert('Debug Error', e.message);
+    }
+  };
 
   const handleWakePC = async (offlinePC: typeof discoveredPCs[0]) => {
     if (!offlinePC.mac) {
@@ -182,11 +228,40 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
 
         <View style={[styles.footer, { marginTop: spacing.md }]}>
           <CommandButton
+            title="🎯 Test Direct Ping"
+            onPress={testDirectPing}
+            backgroundColor="#2E7D32"
+            textColor="#FFFFFF"
+          />
+
+          <View style={{ height: 8 }} />
+
+          <CommandButton
+            title="🌐 Test Direct Fetch"
+            onPress={testDirectFetch}
+            backgroundColor="#1565C0"
+            textColor="#FFFFFF"
+          />
+
+          <View style={{ height: 8 }} />
+
+          <CommandButton
+            title="🔍 Debug Network"
+            onPress={debugNetwork}
+            backgroundColor="#607D8B"
+            textColor="#FFFFFF"
+          />
+
+          <View style={{ height: 8 }} />
+
+          <CommandButton
             title={isScanning ? 'Stop Scanning' : 'Scan Network'}
             onPress={isScanning ? stopScan : startScan}
             backgroundColor={colors.scanButton}
             textColor="#FFFFFF"
           />
+
+          <View style={{ height: 80 }} />
         </View>
       </View>
 
