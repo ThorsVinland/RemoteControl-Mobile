@@ -1,8 +1,6 @@
 import React, { useEffect } from 'react';
 import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Location from 'expo-location';
-import NetInfo from '@react-native-community/netinfo';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
 import { usePCScanner } from '../hooks/usePCScanner';
@@ -33,56 +31,13 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     loadSavedPCs();
   }, [loadSavedPCs]);
 
-  const testDirectPing = async () => {
-    try {
-      const result = await ApiService.ping('192.168.1.37');
-      Alert.alert('Direct Ping', '✅ Found: ' + result);
-    } catch (e: any) {
-      Alert.alert('Direct Ping', '❌ Failed: ' + e.message);
-    }
-  };
-
-  const testDirectFetch = async () => {
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
-      const response = await fetch('http://192.168.1.37:5000/ping', {
-        signal: controller.signal
-      });
-      clearTimeout(timeout);
-      const text = await response.text();
-      Alert.alert('Direct Fetch', '✅ Response: ' + text + '\nStatus: ' + response.status);
-    } catch (e: any) {
-      Alert.alert('Direct Fetch', '❌ Error: ' + e.message + '\nType: ' + e.name);
-    }
-  };
-
-  const debugNetwork = async () => {
-    try {
-      const locPerm = await Location.getForegroundPermissionsAsync();
-      const netInfo = await NetInfo.fetch();
-
-      Alert.alert(
-        'Network Debug',
-        'Permission: ' + locPerm.status + '\n' +
-        'Granted: ' + locPerm.granted + '\n' +
-        'Type: ' + netInfo.type + '\n' +
-        'Connected: ' + netInfo.isConnected + '\n' +
-        'IP: ' + (netInfo.details as any)?.ipAddress + '\n' +
-        'Subnet: ' + (netInfo.details as any)?.subnet + '\n' +
-        'SSID: ' + (netInfo.details as any)?.ssid
-      );
-    } catch (e: any) {
-      Alert.alert('Debug Error', e.message);
-    }
-  };
-
   const handleWakePC = async (offlinePC: typeof discoveredPCs[0]) => {
     if (!offlinePC.mac) {
       Alert.alert('Error', 'No MAC address saved for this PC. Cannot wake it up.');
       return;
     }
-    const onlinePC = discoveredPCs.find(pc => pc.isOnline);
+
+    const onlinePC = discoveredPCs.find((pc) => pc.isOnline);
     if (!onlinePC) {
       Alert.alert(
         '⚠️ No Online PC',
@@ -119,7 +74,6 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   };
 
   const handleSelectPC = async (pc: typeof discoveredPCs[0]) => {
-    // Auto-stop ongoing scan when selecting a PC
     if (isScanning) {
       stopScan();
     }
@@ -146,7 +100,6 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
           text: 'Kill All',
           style: 'destructive',
           onPress: async () => {
-            // Stop scanning if running
             if (isScanning) {
               stopScan();
             }
@@ -159,12 +112,8 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
               }
             });
 
-            // Execute in parallel
             await Promise.all(killPromises);
-
-            // Clear discoveredPCs in Zustand store
             clearDiscoveredPCs();
-
             showToast(`Kill signal sent to ${count} PC(s)`);
           },
         },
@@ -197,15 +146,15 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
           data={discoveredPCs}
           keyExtractor={(item) => item.ip}
           renderItem={({ item }) => (
-            <PCCard 
-              name={item.name} 
-              ip={item.ip} 
+            <PCCard
+              name={item.name}
+              ip={item.ip}
               isOnline={item.isOnline}
-              onPress={() => handleSelectPC(item)} 
+              onPress={() => handleSelectPC(item)}
               onWake={() => handleWakePC(item)}
             />
           )}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: 100 }}
           ListEmptyComponent={
             !isScanning ? (
               <View style={styles.emptyContainer}>
@@ -226,42 +175,22 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
           }
         />
 
-        <View style={[styles.footer, { marginTop: spacing.md }]}>
-          <CommandButton
-            title="🎯 Test Direct Ping"
-            onPress={testDirectPing}
-            backgroundColor="#2E7D32"
-            textColor="#FFFFFF"
-          />
-
-          <View style={{ height: 8 }} />
-
-          <CommandButton
-            title="🌐 Test Direct Fetch"
-            onPress={testDirectFetch}
-            backgroundColor="#1565C0"
-            textColor="#FFFFFF"
-          />
-
-          <View style={{ height: 8 }} />
-
-          <CommandButton
-            title="🔍 Debug Network"
-            onPress={debugNetwork}
-            backgroundColor="#607D8B"
-            textColor="#FFFFFF"
-          />
-
-          <View style={{ height: 8 }} />
-
+        <View style={{
+          position: 'absolute',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          paddingHorizontal: spacing.md,
+          paddingBottom: spacing.lg,
+          paddingTop: spacing.sm,
+          backgroundColor: colors.background,
+        }}>
           <CommandButton
             title={isScanning ? 'Stop Scanning' : 'Scan Network'}
             onPress={isScanning ? stopScan : startScan}
             backgroundColor={colors.scanButton}
             textColor="#FFFFFF"
           />
-
-          <View style={{ height: 80 }} />
         </View>
       </View>
 
@@ -272,14 +201,14 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
             {
               backgroundColor: '#B71C1C',
               right: spacing.md,
-              bottom: spacing.lg + 68, // Float above footer
+              bottom: spacing.lg + 120,
             },
             Platform.OS === 'ios' ? shadows.medium.ios : shadows.medium.android,
           ]}
           onPress={handleKillAllServers}
           activeOpacity={0.8}
         >
-          <Text style={styles.fabIcon}>⚠️</Text>
+          {/* <Text style={styles.fabIcon}>⚠️</Text> */}
           <Text
             style={[
               styles.fabText,
@@ -341,4 +270,5 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 });
+
 export default HomeScreen;

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Text } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Text, PanResponder } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
@@ -20,12 +20,115 @@ interface ControlScreenProps {
   navigation: ControlScreenNavigationProp;
 }
 
+const TOUCHPAD_SENSITIVITY = 1.6;
+
 export function ControlScreen({ navigation }: ControlScreenProps) {
   const { colors, spacing } = useTheme();
   const connectedPC = useStore((state) => state.connectedPC);
+  const ip = connectedPC?.ip ?? '';
   const setConnectedPC = useStore((state) => state.setConnectedPC);
   const { isConnected, isChecking, checkConnection } = useAutoRetry();
   const { executeCommand, isLoading } = useCommand();
+
+  const lastTap = useRef<number>(0);
+  const lastMoveTime = useRef<number>(0);
+  const isDragging = useRef<boolean>(false);
+  const touchStart = useRef<{ time: number } | null>(null);
+  const prevDelta = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const virtualMousePos = useRef({ x: 960, y: 540 });
+  const singleTapTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (singleTapTimeout.current) {
+        clearTimeout(singleTapTimeout.current);
+      }
+    };
+  }, []);
+
+  const handleMouseButton = (button: 'left' | 'right' | 'middle') => {
+    ApiService.clickMouse(ip, button).catch(() => {});
+  };
+
+  const handleScrollButton = (amount: number) => {
+    ApiService.scroll(ip, amount).catch(() => {});
+  };
+
+  const touchPadResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+
+      onPanResponderGrant: () => {
+        isDragging.current = false;
+        prevDelta.current = { x: 0, y: 0 };
+        touchStart.current = { time: Date.now() };
+      },
+
+      onPanResponderMove: (_e, gestureState) => {
+        const { dx, dy } = gestureState;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+
+        if (distance > 5) {
+          isDragging.current = true;
+        }
+
+        const deltaX = dx - prevDelta.current.x;
+        const deltaY = dy - prevDelta.current.y;
+        prevDelta.current = { x: dx, y: dy };
+
+        virtualMousePos.current = {
+          x: virtualMousePos.current.x + deltaX * TOUCHPAD_SENSITIVITY,
+          y: virtualMousePos.current.y + deltaY * TOUCHPAD_SENSITIVITY,
+        };
+
+        const now = Date.now();
+        if (now - lastMoveTime.current > 30) {
+          lastMoveTime.current = now;
+          ApiService.moveMouse(
+            ip,
+            Math.round(virtualMousePos.current.x),
+            Math.round(virtualMousePos.current.y)
+          ).catch(() => {});
+        }
+      },
+
+      onPanResponderRelease: () => {
+        if (isDragging.current) {
+          isDragging.current = false;
+          touchStart.current = null;
+          return;
+        }
+
+        const duration = Date.now() - (touchStart.current?.time ?? 0);
+
+        if (duration > 500) {
+          ApiService.clickMouse(ip, 'right').catch(() => {});
+          touchStart.current = null;
+          return;
+        }
+
+        const now = Date.now();
+        if (now - lastTap.current < 300) {
+          if (singleTapTimeout.current) {
+            clearTimeout(singleTapTimeout.current);
+            singleTapTimeout.current = null;
+          }
+          ApiService.doubleClick(ip, 'left').catch(() => {});
+          lastTap.current = 0;
+        } else {
+          lastTap.current = now;
+          singleTapTimeout.current = setTimeout(() => {
+            if (Date.now() - lastTap.current >= 280) {
+              ApiService.clickMouse(ip, 'left').catch(() => {});
+            }
+          }, 300);
+        }
+
+        touchStart.current = null;
+      },
+    })
+  ).current;
 
   // Update navigation header title to PC hostname, fallback to Home Screen if null
   useEffect(() => {
@@ -81,7 +184,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
         {/* Power Section */}
         <View style={[styles.section, { marginBottom: spacing.md }]}>
-          <SectionHeader icon="⚡" title="Power" />
+          <SectionHeader title="Power" />
           <View style={styles.row}>
             <CommandButton
               title="Power Off"
@@ -122,7 +225,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
         {/* Apps Section */}
         <View style={[styles.section, { marginBottom: spacing.md }]}>
-          <SectionHeader icon="🖥️" title="Apps" />
+          <SectionHeader title="Apps" />
           <View style={styles.row}>
             <CommandButton
               title="Notepad"
@@ -153,7 +256,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
         {/* Volume Section */}
         <View style={[styles.section, { marginBottom: spacing.md }]}>
-          <SectionHeader icon="🔊" title="Volume" />
+          <SectionHeader title="Volume" />
           <View style={styles.row}>
             <CommandButton
               title="Vol +"
@@ -184,7 +287,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
         {/* Media Section */}
         <View style={[styles.section, { marginBottom: spacing.md }]}>
-          <SectionHeader icon="🎵" title="Media" />
+          <SectionHeader title="Media" />
           <View style={styles.row}>
             <CommandButton
               title="⏮ Prev"
@@ -215,7 +318,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
         {/* Connection Section */}
         <View style={[styles.section, { marginBottom: spacing.md }]}>
-          <SectionHeader icon="🖧" title="Connection" />
+          <SectionHeader title="Connection" />
           <View style={styles.row}>
             <CommandButton
               title="Disconnect"
@@ -227,16 +330,72 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           </View>
         </View>
 
+        {/* Mouse Section */}
+        <View style={[styles.section, { marginBottom: spacing.md }]}>
+          <SectionHeader title="Mouse" />
+          <View style={[styles.controlPanel, { backgroundColor: colors.surface }]} pointerEvents="auto">
+            {/* Scroll Up + Middle */}
+            <View style={styles.scrollButtonsRow}>
+              <TouchableOpacity
+                style={[styles.wheelButton, { backgroundColor: colors.apps }]}
+                onPress={() => handleScrollButton(-3)}
+              >
+                <Text style={styles.controlButtonText}>▲ Scroll Up</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.middleButton, { backgroundColor: colors.apps }]}
+                onPress={() => handleMouseButton('middle')}
+              >
+                <Text style={styles.controlButtonText}>M</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Left - TouchPad - Right */}
+            <View style={styles.padRow}>
+              <TouchableOpacity
+                style={[styles.sideMouseButton, { backgroundColor: colors.apps }]}
+                onPress={() => handleMouseButton('left')}
+              >
+                <Text style={styles.controlButtonText}>L</Text>
+              </TouchableOpacity>
+
+              <View
+                style={[styles.touchPad, { backgroundColor: colors.background, borderColor: colors.border }]}
+                {...touchPadResponder.panHandlers}
+              >
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}></Text>
+              </View>
+
+              <TouchableOpacity
+                style={[styles.sideMouseButton, { backgroundColor: colors.apps }]}
+                onPress={() => handleMouseButton('right')}
+              >
+                <Text style={styles.controlButtonText}>R</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Scroll Down */}
+            <View style={styles.scrollButtonsRow}>
+              <TouchableOpacity
+                style={[styles.wheelButton, { backgroundColor: colors.apps }]}
+                onPress={() => handleScrollButton(3)}
+              >
+                <Text style={styles.controlButtonText}>▼ Scroll Down</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
         {/* Navigation Section */}
         <View style={[styles.section, { marginBottom: spacing.lg }]}>
-          <SectionHeader icon="🎮" title="Navigation" color="#283593" />
+          <SectionHeader title="Navigation" color="#283593" />
           
           <View style={styles.dpadContainer}>
-            {/* Row 1: [empty] [▲ Up] [empty] */}
+            {/* Row 1: [empty] [▲] [empty] */}
             <View style={styles.dpadRow}>
               <View style={styles.dpadEmpty} />
               <CommandButton
-                title="▲ Up"
+                title="▲"
                 onPress={() => executeCommand(COMMANDS.ARROW_UP)}
                 backgroundColor="#5C6BC0"
                 textColor="#FFFFFF"
@@ -246,10 +405,10 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
               <View style={styles.dpadEmpty} />
             </View>
 
-            {/* Row 2: [◀ Left] [● Enter] [▶ Right] */}
+            {/* Row 2: [◀] [Enter] [▶] */}
             <View style={styles.dpadRow}>
               <CommandButton
-                title="◀ Left"
+                title="◀"
                 onPress={() => executeCommand(COMMANDS.ARROW_LEFT)}
                 backgroundColor="#5C6BC0"
                 textColor="#FFFFFF"
@@ -257,7 +416,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
                 style={styles.dpadCircleButton}
               />
               <CommandButton
-                title="● Enter"
+                title="Enter"
                 onPress={() => executeCommand(COMMANDS.ENTER)}
                 backgroundColor="#5C6BC0"
                 textColor="#FFFFFF"
@@ -265,7 +424,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
                 style={styles.dpadCircleButton}
               />
               <CommandButton
-                title="▶ Right"
+                title="▶"
                 onPress={() => executeCommand(COMMANDS.ARROW_RIGHT)}
                 backgroundColor="#5C6BC0"
                 textColor="#FFFFFF"
@@ -274,11 +433,11 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
               />
             </View>
 
-            {/* Row 3: [empty] [▼ Down] [empty] */}
+            {/* Row 3: [empty] [▼] [empty] */}
             <View style={styles.dpadRow}>
               <View style={styles.dpadEmpty} />
               <CommandButton
-                title="▼ Down"
+                title="▼"
                 onPress={() => executeCommand(COMMANDS.ARROW_DOWN)}
                 backgroundColor="#5C6BC0"
                 textColor="#FFFFFF"
@@ -360,6 +519,60 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     marginHorizontal: 4,
     flex: 1,
+  },
+  controlPanel: {
+    padding: 12,
+    gap: 10,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: -2 },
+    shadowRadius: 6,
+    zIndex: 40,
+    elevation: 40,
+  },
+  scrollButtonsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  padRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+  },
+  touchPad: {
+    flex: 1,
+    height: 130,
+    borderRadius: 14,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sideMouseButton: {
+    width: 56,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  middleButton: {
+    width: 44,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  wheelButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  controlButtonText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 12,
   },
 });
 export default ControlScreen;

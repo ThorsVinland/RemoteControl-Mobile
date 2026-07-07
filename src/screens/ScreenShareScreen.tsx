@@ -12,11 +12,18 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 
 type Props = StackScreenProps<RootStackParamList, 'ScreenShare'>;
 
+// حساسية الحركة: كل بكسل يتحرك به الإصبع = هذا العدد من البكسلات على شاشة الكمبيوتر
+const TOUCHPAD_SENSITIVITY = 1.6;
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
 export function ScreenShareScreen({ route, navigation }: Props) {
   const { ip, pcName } = route.params;
   const { colors } = useTheme();
 
-  const [mode, setMode] = useState<'view' | 'control'>('view');
+  const [mode, setMode] = useState<'view' | 'control'>('control');
   const [intervalMs, setIntervalMs] = useState(500);
   const [quality] = useState(80);
   const [fps, setFps] = useState(0);
@@ -28,8 +35,10 @@ export function ScreenShareScreen({ route, navigation }: Props) {
   const lastTap = useRef<number>(0);
   const lastMoveTime = useRef<number>(0);
   const isDragging = useRef<boolean>(false);
-  const touchStart = useRef<{ x: number; y: number; time: number } | null>(null);
-  const layoutRef = useRef<{ width: number; height: number }>({ width: 1, height: 1 });
+  const touchStart = useRef<{ time: number } | null>(null);
+  const prevDelta = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  // آخر موضع افتراضي للماوس (نتتبعه محليًا لأن الـ touchpad يعمل بشكل نسبي وليس مطلقًا)
+  const virtualMousePos = useRef({ x: pcScreenSize.width / 2, y: pcScreenSize.height / 2 });
   const singleTapTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modeRef = useRef(mode);
 
@@ -48,6 +57,7 @@ export function ScreenShareScreen({ route, navigation }: Props) {
       .then((size) => {
         if (size && size.width && size.height) {
           setPcScreenSize(size);
+          virtualMousePos.current = { x: size.width / 2, y: size.height / 2 };
         }
       })
       .catch(() => {});
@@ -122,70 +132,45 @@ export function ScreenShareScreen({ route, navigation }: Props) {
     ApiService.scroll(ip, amount).catch(() => {});
   };
 
-  const moveMouseToTouch = (x: number, y: number) => {
-    const viewportWidth = layoutRef.current.width;
-    const viewportHeight = layoutRef.current.height;
-    if (viewportWidth <= 0 || viewportHeight <= 0) {
-      return false;
-    }
-
-    const streamAspect = pcScreenSize.width / pcScreenSize.height;
-    const viewportAspect = viewportWidth / viewportHeight;
-
-    let renderWidth = viewportWidth;
-    let renderHeight = viewportHeight;
-    let offsetX = 0;
-    let offsetY = 0;
-
-    // Match contain behavior and exclude black letterbox areas from touch mapping.
-    if (viewportAspect > streamAspect) {
-      renderWidth = viewportHeight * streamAspect;
-      offsetX = (viewportWidth - renderWidth) / 2;
-    } else {
-      renderHeight = viewportWidth / streamAspect;
-      offsetY = (viewportHeight - renderHeight) / 2;
-    }
-
-    if (x < offsetX || x > offsetX + renderWidth || y < offsetY || y > offsetY + renderHeight) {
-      return false;
-    }
-
-    const ratioX = (x - offsetX) / renderWidth;
-    const ratioY = (y - offsetY) / renderHeight;
-    const mouseX = Math.round(ratioX * pcScreenSize.width);
-    const mouseY = Math.round(ratioY * pcScreenSize.height);
-    ApiService.moveMouse(ip, mouseX, mouseY).catch(() => {});
-    return true;
-  };
-
-  const panResponder = useRef(
+  // منطقة الـ touchpad: تعمل بشكل نسبي (مثل تراك باد اللابتوب)
+  // كل حركة إصبع تُترجم إلى فرق (delta) يُضاف إلى موضع افتراضي للماوس نتتبعه محليًا
+  const touchPadResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => modeRef.current === 'control',
       onMoveShouldSetPanResponder: () => modeRef.current === 'control',
 
-      onPanResponderGrant: (e) => {
-        const { locationX, locationY } = e.nativeEvent;
-        touchStart.current = {
-          x: locationX,
-          y: locationY,
-          time: Date.now(),
-        };
+      onPanResponderGrant: () => {
         isDragging.current = false;
-        moveMouseToTouch(locationX, locationY);
+        prevDelta.current = { x: 0, y: 0 };
+        touchStart.current = { time: Date.now() };
       },
 
-      onPanResponderMove: (e, gestureState) => {
+      onPanResponderMove: (_e, gestureState) => {
         const { dx, dy } = gestureState;
         const distance = Math.sqrt(dx * dx + dy * dy);
 
         if (distance > 5) {
           isDragging.current = true;
-          const now = Date.now();
-          if (now - lastMoveTime.current > 50) {
-            lastMoveTime.current = now;
-            const { locationX, locationY } = e.nativeEvent;
-            moveMouseToTouch(locationX, locationY);
-          }
+        }
+
+        // gestureState.dx/dy تراكمية منذ بداية اللمسة، فنحسب الفرق عن آخر تحديث يدويًا
+        const deltaX = dx - prevDelta.current.x;
+        const deltaY = dy - prevDelta.current.y;
+        prevDelta.current = { x: dx, y: dy };
+
+        virtualMousePos.current = {
+          x: clamp(virtualMousePos.current.x + deltaX * TOUCHPAD_SENSITIVITY, 0, pcScreenSize.width),
+          y: clamp(virtualMousePos.current.y + deltaY * TOUCHPAD_SENSITIVITY, 0, pcScreenSize.height),
+        };
+
+        const now = Date.now();
+        if (now - lastMoveTime.current > 30) {
+          lastMoveTime.current = now;
+          ApiService.moveMouse(
+            ip,
+            Math.round(virtualMousePos.current.x),
+            Math.round(virtualMousePos.current.y)
+          ).catch(() => {});
         }
       },
 
@@ -199,20 +184,7 @@ export function ScreenShareScreen({ route, navigation }: Props) {
         const duration = Date.now() - (touchStart.current?.time ?? 0);
 
         if (duration > 500) {
-          const moved = touchStart.current
-            ? moveMouseToTouch(touchStart.current.x, touchStart.current.y)
-            : false;
-          if (moved) {
-            ApiService.clickMouse(ip, 'right').catch(() => {});
-          }
-          touchStart.current = null;
-          return;
-        }
-
-        const moved = touchStart.current
-          ? moveMouseToTouch(touchStart.current.x, touchStart.current.y)
-          : false;
-        if (!moved) {
+          ApiService.clickMouse(ip, 'right').catch(() => {});
           touchStart.current = null;
           return;
         }
@@ -245,12 +217,6 @@ export function ScreenShareScreen({ route, navigation }: Props) {
       <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
         <View style={styles.tabs}>
           <TouchableOpacity
-            style={[styles.tab, mode === 'view' && { borderBottomColor: colors.apps, borderBottomWidth: 2 }]}
-            onPress={() => setMode('view')}
-          >
-            <Text style={[styles.tabText, { color: mode === 'view' ? colors.apps : colors.text }]}>👁 View Only</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
             style={[styles.tab, mode === 'control' && { borderBottomColor: colors.apps, borderBottomWidth: 2 }]}
             onPress={() => setMode('control')}
           >
@@ -264,39 +230,23 @@ export function ScreenShareScreen({ route, navigation }: Props) {
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.content}>
         <View style={styles.viewModeContainer}>
-          <View
-            style={styles.streamViewport}
-            onLayout={(e) => {
-              layoutRef.current = {
-                width: e.nativeEvent.layout.width,
-                height: e.nativeEvent.layout.height,
-              };
-            }}
-          >
-          <WebView
-            source={{ uri: streamUrl }}
-            style={{ flex: 1, backgroundColor: '#000' }}
-            scrollEnabled={false}
-            bounces={false}
-            cacheEnabled={false}
-            originWhitelist={['*']}
-            pointerEvents="none"
-            mediaPlaybackRequiresUserAction={false}
-            allowsInlineMediaPlayback={true}
-            javaScriptEnabled={false}
-          />
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                { zIndex: 10 },
-              ]}
-              pointerEvents={mode === 'control' ? 'box-only' : 'none'}
-              {...(mode === 'control' ? panResponder.panHandlers : {})}
+          <View style={styles.streamViewport}>
+            <WebView
+              source={{ uri: streamUrl }}
+              style={{ flex: 1, backgroundColor: '#000' }}
+              scrollEnabled={false}
+              bounces={false}
+              cacheEnabled={false}
+              originWhitelist={['*']}
+              pointerEvents="none"
+              mediaPlaybackRequiresUserAction={false}
+              allowsInlineMediaPlayback={true}
+              javaScriptEnabled={false}
             />
           </View>
 
-          <View style={styles.floatingControls} pointerEvents="box-none">
-            {mode === 'view' ? (
+          {mode === 'view' ? (
+            <View style={styles.floatingControls} pointerEvents="box-none">
               <View style={[styles.sliderContainer, { backgroundColor: colors.surface }]}>
                 <Text style={{ color: colors.text, marginBottom: 8 }}>Polling Interval: {intervalMs}ms</Text>
                 <Slider
@@ -310,61 +260,79 @@ export function ScreenShareScreen({ route, navigation }: Props) {
                   maximumTrackTintColor={colors.textSecondary}
                 />
               </View>
-            ) : null}
-            {mode === 'control' ? (
-              <View style={styles.controlOverlayRow} pointerEvents="auto">
-                <View style={[styles.mousePad, { backgroundColor: colors.surface }]}> 
-                  <View style={styles.mouseButtonsRow}>
-                    <TouchableOpacity
-                      style={[styles.mouseButton, { backgroundColor: colors.apps }]}
-                      onPress={() => handleMouseButton('left')}
-                    >
-                      <Text style={styles.controlButtonText}>L</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.mouseButton, { backgroundColor: colors.apps }]}
-                      onPress={() => handleMouseButton('middle')}
-                    >
-                      <Text style={styles.controlButtonText}>M</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.mouseButton, { backgroundColor: colors.apps }]}
-                      onPress={() => handleMouseButton('right')}
-                    >
-                      <Text style={styles.controlButtonText}>R</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <View style={styles.mouseButtonsRow}>
-                    <TouchableOpacity
-                      style={[styles.wheelButton, { backgroundColor: colors.apps }]}
-                      onPress={() => handleScrollButton(-3)}
-                    >
-                      <Text style={styles.controlButtonText}>Wheel Up</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.wheelButton, { backgroundColor: colors.apps }]}
-                      onPress={() => handleScrollButton(3)}
-                    >
-                      <Text style={styles.controlButtonText}>Wheel Down</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
+            </View>
+          ) : null}
 
-                <TouchableOpacity style={[styles.keyboardBtn, { backgroundColor: colors.apps }]} onPress={() => inputRef.current?.focus()}>
-                  <Text style={{ color: '#fff' }}>⌨️ Keyboard</Text>
+          {mode === 'control' ? (
+            <View style={[styles.controlPanel, { backgroundColor: colors.surface }]} pointerEvents="auto">
+              {/* زر السكرول للأعلى + زر الوسط */}
+              <View style={styles.scrollButtonsRow}>
+                <TouchableOpacity
+                  style={[styles.wheelButton, { backgroundColor: colors.apps }]}
+                  onPress={() => handleScrollButton(-3)}
+                >
+                  <Text style={styles.controlButtonText}>▲ Scroll Up</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.middleButton, { backgroundColor: colors.apps }]}
+                  onPress={() => handleMouseButton('middle')}
+                >
+                  <Text style={styles.controlButtonText}>M</Text>
                 </TouchableOpacity>
               </View>
-            ) : null}
-            <TextInput
-              ref={inputRef}
-              style={styles.hiddenInput}
-              autoCorrect={false}
-              autoCapitalize="none"
-              value=""
-              onChangeText={handleTextChange}
-              onKeyPress={handleKeyPress}
-            />
-          </View>
+
+              {/* الصف الرئيسي: زر يسار - مساحة الماوس (touchpad) - زر يمين */}
+              <View style={styles.padRow}>
+                <TouchableOpacity
+                  style={[styles.sideMouseButton, { backgroundColor: colors.apps }]}
+                  onPress={() => handleMouseButton('left')}
+                >
+                  <Text style={styles.controlButtonText}>L</Text>
+                </TouchableOpacity>
+
+                <View
+                  style={[styles.touchPad, { backgroundColor: colors.background, borderColor: colors.border }]}
+                  {...touchPadResponder.panHandlers}
+                >
+                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}></Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.sideMouseButton, { backgroundColor: colors.apps }]}
+                  onPress={() => handleMouseButton('right')}
+                >
+                  <Text style={styles.controlButtonText}>R</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* زر السكرول للأسفل */}
+              <View style={styles.scrollButtonsRow}>
+                <TouchableOpacity
+                  style={[styles.wheelButton, { backgroundColor: colors.apps }]}
+                  onPress={() => handleScrollButton(3)}
+                >
+                  <Text style={styles.controlButtonText}>▼ Scroll Down</Text>
+                </TouchableOpacity>
+
+                {/* <TouchableOpacity
+                  style={[styles.keyboardBtn, { backgroundColor: colors.apps }]}
+                  onPress={() => inputRef.current?.focus()}
+                >
+                  <Text style={{ color: '#fff' }}>⌨️ Keyboard</Text>
+                </TouchableOpacity> */}
+              </View>
+            </View>
+          ) : null}
+
+          <TextInput
+            ref={inputRef}
+            style={styles.hiddenInput}
+            autoCorrect={false}
+            autoCapitalize="none"
+            value=""
+            onChangeText={handleTextChange}
+            onKeyPress={handleKeyPress}
+          />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -406,21 +374,67 @@ const styles = StyleSheet.create({
   },
   floatingControls: {
     ...StyleSheet.absoluteFillObject,
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     padding: 16,
     zIndex: 30,
     elevation: 30,
   },
   sliderContainer: {
     padding: 16,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    borderRadius: 16,
     opacity: 0.96,
   },
+  // لوحة التحكم الجديدة أسفل الشاشة بالكامل
+  controlPanel: {
+    padding: 12,
+    gap: 10,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: -2 },
+    shadowRadius: 6,
+    zIndex: 40,
+    elevation: 40,
+  },
+  scrollButtonsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  padRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+  },
+  touchPad: {
+    flex: 1,
+    height: 130,
+    borderRadius: 14,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sideMouseButton: {
+    width: 56,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  middleButton: {
+    width: 44,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  wheelButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
   keyboardBtn: {
-    alignSelf: 'flex-end',
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 24,
@@ -428,45 +442,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
-    zIndex: 40,
-    elevation: 40,
-  },
-  controlOverlayRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    gap: 12,
-    zIndex: 40,
-    elevation: 40,
-  },
-  mousePad: {
-    borderRadius: 16,
-    padding: 10,
-    gap: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 3,
-    flexShrink: 1,
-    zIndex: 40,
-    elevation: 40,
-  },
-  mouseButtonsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  mouseButton: {
-    minWidth: 44,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  wheelButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: 'center',
   },
   controlButtonText: {
     color: '#fff',
