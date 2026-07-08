@@ -1,12 +1,21 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, Platform, TouchableOpacity, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
 import { CommandButton } from '../components/CommandButton';
 import { showToast } from '../utils/toast';
+import { StackNavigationProp } from '@react-navigation/stack';
+import { RootStackParamList } from '../navigation/AppNavigator';
 
-export function SettingsScreen() {
+type SettingsScreenNavigationProp = StackNavigationProp<RootStackParamList, 'Settings'>;
+
+interface SettingsScreenProps {
+  navigation: SettingsScreenNavigationProp;
+}
+
+export function SettingsScreen({ navigation }: SettingsScreenProps) {
   const { colors, typography, spacing } = useTheme();
   const uuid = useStore((state) => state.uuid);
   const deviceName = useStore((state) => state.deviceName);
@@ -17,6 +26,10 @@ export function SettingsScreen() {
   const setSoundsEnabled = useStore((state) => state.setSoundsEnabled);
 
   const [inputName, setInputName] = useState(deviceName);
+
+  const handleNavigateToAbout = () => {
+    navigation.navigate('About');
+  };
 
   const handleSaveDeviceName = async () => {
     if (!inputName.trim()) {
@@ -263,68 +276,6 @@ export function SettingsScreen() {
           </View>
         </View>
 
-        {/* About Section */}
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.cardBorder,
-              padding: spacing.md,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                fontSize: typography.h3.fontSize,
-                fontWeight: typography.h3.fontWeight,
-                color: colors.text,
-                marginBottom: spacing.md,
-              },
-            ]}
-          >
-            About
-          </Text>
-          <View style={styles.aboutRow}>
-            <Text
-              style={[
-                styles.aboutLabel,
-                { fontSize: typography.body.fontSize, fontWeight: typography.body.fontWeight, color: colors.textSecondary },
-              ]}
-            >
-              App Version
-            </Text>
-            <Text
-              style={[
-                styles.aboutValue,
-                { fontSize: typography.body.fontSize, fontWeight: '700', color: colors.text },
-              ]}
-            >
-              1.0.0
-            </Text>
-          </View>
-          <View style={[styles.aboutRow, { marginTop: spacing.sm }]}>
-            <Text
-              style={[
-                styles.aboutLabel,
-                { fontSize: typography.body.fontSize, fontWeight: typography.body.fontWeight, color: colors.textSecondary },
-              ]}
-            >
-              Port
-            </Text>
-            <Text
-              style={[
-                styles.aboutValue,
-                { fontSize: typography.body.fontSize, fontWeight: '700', color: colors.text },
-              ]}
-            >
-              5000
-            </Text>
-          </View>
-        </View>
-
         {/* Wireless Debugging Info Section */}
         <View
           style={[
@@ -333,6 +284,7 @@ export function SettingsScreen() {
               backgroundColor: colors.cardBackground,
               borderColor: colors.cardBorder,
               padding: spacing.md,
+              marginBottom: spacing.md,
             },
           ]}
         >
@@ -379,6 +331,37 @@ export function SettingsScreen() {
             </Text>
           </View>
         </View>
+
+        {/* About Navigation Item */}
+        <TouchableOpacity
+          style={[
+            styles.sectionCard,
+            {
+              backgroundColor: colors.cardBackground,
+              borderColor: colors.cardBorder,
+              padding: spacing.md,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            },
+          ]}
+          onPress={handleNavigateToAbout}
+          activeOpacity={0.7}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Feather name="info" size={18} color={colors.text} style={{ marginRight: spacing.sm }} />
+            <Text
+              style={{
+                fontSize: typography.body.fontSize,
+                fontWeight: typography.body.fontWeight,
+                color: colors.text,
+              }}
+            >
+              About
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={18} color={colors.textSecondary} />
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );

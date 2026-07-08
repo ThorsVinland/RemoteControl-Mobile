@@ -1,5 +1,6 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, ViewStyle, Platform, Image } from 'react-native';
+import { TouchableOpacity, Text, StyleSheet, ViewStyle, Platform, Image, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme';
 import { Icons, IconName } from '../theme/icons';
 
@@ -11,6 +12,7 @@ interface CommandButtonProps {
   disabled?: boolean;
   style?: ViewStyle;
   iconName?: IconName;
+  icon?: React.ComponentProps<typeof Feather>['name']; // Feather icon name
 }
 
 export function CommandButton({
@@ -21,28 +23,41 @@ export function CommandButton({
   disabled = false,
   style,
   iconName,
+  icon,
 }: CommandButtonProps) {
   const { colors, typography, spacing, shadows, isDark } = useTheme();
 
   const shadowStyle = Platform.OS === 'ios' ? shadows.small.ios : shadows.small.android;
 
+  const finalTextColor = textColor || colors.text;
+
   let content = (
-    <Text
-      style={[
-        styles.text,
-        {
-          fontSize: typography.button.fontSize,
-          fontWeight: typography.button.fontWeight,
-          color: textColor || colors.text,
-        },
-      ]}
-    >
-      {title}
-    </Text>
+    <View style={styles.contentContainer}>
+      {icon && (
+        <Feather
+          name={icon}
+          size={18}
+          color={finalTextColor}
+          style={{ marginRight: spacing.sm }}
+        />
+      )}
+      <Text
+        style={[
+          styles.text,
+          {
+            fontSize: typography.button.fontSize,
+            fontWeight: typography.button.fontWeight,
+            color: finalTextColor,
+          },
+        ]}
+      >
+        {title}
+      </Text>
+    </View>
   );
 
   if (iconName && Icons[iconName]) {
-    // Determine which icon source to use based on theme mode
+    // Fallback to existing image icon system
     const source = isDark ? Icons[iconName].light : Icons[iconName].dark;
     content = (
       <Image
@@ -80,6 +95,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flex: 1,
     minHeight: 50,
+  },
+  contentContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   text: {
     textAlign: 'center',

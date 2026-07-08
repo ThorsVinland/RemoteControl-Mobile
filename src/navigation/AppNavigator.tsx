@@ -7,12 +7,14 @@ import { HomeScreen } from '../screens/HomeScreen';
 import { ControlScreen } from '../screens/ControlScreen'
 import { SettingsScreen } from '../screens/SettingsScreen'
 import { ScreenShareScreen } from '../screens/ScreenShareScreen'
+import { AboutScreen } from '../screens/AboutScreen';
 
 export type RootStackParamList = {
   Home: undefined;
   Control: undefined;
   Settings: undefined;
   ScreenShare: { ip: string, pcName: string };
+  About: undefined;
 };
 
 const Stack = createStackNavigator<RootStackParamList>();
@@ -88,6 +90,13 @@ export function AppNavigator() {
           component={ScreenShareScreen}
           options={{
             title: 'Screen Share',
+          }}
+        />
+        <Stack.Screen
+          name="About"
+          component={AboutScreen}
+          options={{
+            title: 'About',
           }}
         />
       </Stack.Navigator>

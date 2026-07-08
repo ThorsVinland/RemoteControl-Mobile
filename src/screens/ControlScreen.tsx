@@ -50,9 +50,8 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
   const prevDelta = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const virtualMousePos = useRef({ x: 960, y: 540 });
   const singleTapTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pollInterval = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Helper colors not in the main theme - declared early for useEffect
+  // Helper colors not in the main theme
   const accentDim = isDark ? 'rgba(47,217,196,0.14)' : 'rgba(18,168,147,0.14)';
   const border = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
   const borderStrong = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.16)';
@@ -66,35 +65,13 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
       if (singleTapTimeout.current) {
         clearTimeout(singleTapTimeout.current);
       }
-      if (pollInterval.current) {
-        clearInterval(pollInterval.current);
-      }
     };
   }, []);
 
   useEffect(() => {
     loadSavedApps();
     loadSavedShortcuts();
-
-    // Poll playback state every 2 seconds
-    pollInterval.current = setInterval(async () => {
-      try {
-        const state = await ApiService.getPlaybackState(ip);
-        setIsPlaying(state);
-      } catch (error) {
-        console.warn('Failed to get playback state:', error);
-      }
-    }, 2000);
-
-    // Initial load
-    ApiService.getPlaybackState(ip).then(setIsPlaying).catch(console.warn);
-
-    return () => {
-      if (pollInterval.current) {
-        clearInterval(pollInterval.current);
-      }
-    };
-  }, [ip]);
+  }, []);
 
   const loadSavedShortcuts = async () => {
     try {
@@ -350,7 +327,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
   );
 
   const handlePlayPause = () => {
-    // We don't set state locally - let the poll update it
+    setIsPlaying(!isPlaying);
     executeCommand(COMMANDS.PLAY_PAUSE);
   };
 
