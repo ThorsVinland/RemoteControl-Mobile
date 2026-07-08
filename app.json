@@ -16,8 +16,6 @@
       "supportsTablet": true
     },
     "android": {
-      "usesCleartextTraffic": true,
-      "networkSecurityConfig": "./network_security_config.xml",
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE",
@@ -54,7 +52,8 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "expo-font"
     ],
     "extra": {
       "eas": {
