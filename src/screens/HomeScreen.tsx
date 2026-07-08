@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
@@ -8,11 +7,9 @@ import { useCustomAlert } from '../hooks/useCustomAlert';
 import { usePCScanner } from '../hooks/usePCScanner';
 import { PCCard } from '../components/PCCard';
 import { CommandButton } from '../components/CommandButton';
-import { OnboardingWirelessDebugModal } from '../components/OnboardingWirelessDebugModal';
 import { SoundService } from '../services/SoundService';
 import { ApiService } from '../services/ApiService';
 import { showToast } from '../utils/toast';
-import { STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN } from '../utils/constants';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 
@@ -32,32 +29,9 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   const loadSavedPCs = useStore((state) => state.loadSavedPCs);
   const updatePCOnlineState = useStore((state) => state.updatePCOnlineState);
 
-  const [showOnboardingModal, setShowOnboardingModal] = useState(false);
-
   useEffect(() => {
     loadSavedPCs();
-    checkOnboarding();
   }, [loadSavedPCs]);
-
-  const checkOnboarding = async () => {
-    try {
-      const hasSeen = await AsyncStorage.getItem(STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN);
-      if (!hasSeen) {
-        setShowOnboardingModal(true);
-      }
-    } catch (e) {
-      console.warn('Failed to check onboarding status:', e);
-    }
-  };
-
-  const handleCloseOnboarding = async () => {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN, 'true');
-    } catch (e) {
-      console.warn('Failed to save onboarding status:', e);
-    }
-    setShowOnboardingModal(false);
-  };
 
   const handleWakePC = async (offlinePC: typeof discoveredPCs[0]) => {
     if (!offlinePC.mac) {
@@ -246,11 +220,6 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
           </Text>
         </TouchableOpacity>
       )}
-
-      <OnboardingWirelessDebugModal
-        visible={showOnboardingModal}
-        onClose={handleCloseOnboarding}
-      />
     </SafeAreaView>
   );
 }

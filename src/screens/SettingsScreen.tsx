@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, Platform, TouchableOpacity, Switch } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
 import { CommandButton } from '../components/CommandButton';
-import { OnboardingWirelessDebugModal } from '../components/OnboardingWirelessDebugModal';
 import { showToast } from '../utils/toast';
-import { STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN } from '../utils/constants';
 
 export function SettingsScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -20,26 +17,6 @@ export function SettingsScreen() {
   const setSoundsEnabled = useStore((state) => state.setSoundsEnabled);
 
   const [inputName, setInputName] = useState(deviceName);
-  const [showOnboardingModal, setShowOnboardingModal] = useState(false);
-
-  const handleShowOnboarding = async () => {
-    // Clear stored state to re-show
-    try {
-      await AsyncStorage.removeItem(STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN);
-    } catch (e) {
-      console.warn('Failed to clear onboarding state:', e);
-    }
-    setShowOnboardingModal(true);
-  };
-
-  const handleCloseOnboarding = async () => {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN, 'true');
-    } catch (e) {
-      console.warn('Failed to save onboarding status:', e);
-    }
-    setShowOnboardingModal(false);
-  };
 
   const handleSaveDeviceName = async () => {
     if (!inputName.trim()) {
@@ -348,7 +325,7 @@ export function SettingsScreen() {
           </View>
         </View>
 
-        {/* Re-show Onboarding Section */}
+        {/* Wireless Debugging Info Section */}
         <View
           style={[
             styles.sectionCard,
@@ -370,21 +347,39 @@ export function SettingsScreen() {
               },
             ]}
           >
-            Tips
+            Better Network Scanning
           </Text>
-          <CommandButton
-            title="Show Wireless Debugging Tip"
-            onPress={handleShowOnboarding}
-            backgroundColor={colors.surfaceVariant}
-            textColor={colors.text}
-          />
+          <Text
+            style={[
+              styles.infoText,
+              {
+                fontSize: typography.body.fontSize,
+                color: colors.textSecondary,
+                marginBottom: spacing.sm,
+              },
+            ]}
+          >
+            For more accurate PC detection on your local network, enable Wireless Debugging in your Android device's Developer Options:
+          </Text>
+          <View style={{ marginLeft: spacing.sm }}>
+            <Text style={[styles.stepText, { color: colors.textSecondary, fontSize: typography.bodySmall.fontSize }]}>
+              1. Open Settings
+            </Text>
+            <Text style={[styles.stepText, { color: colors.textSecondary, fontSize: typography.bodySmall.fontSize }]}>
+              2. Go to About Phone
+            </Text>
+            <Text style={[styles.stepText, { color: colors.textSecondary, fontSize: typography.bodySmall.fontSize }]}>
+              3. Tap Build Number 7 times to unlock Developer Options
+            </Text>
+            <Text style={[styles.stepText, { color: colors.textSecondary, fontSize: typography.bodySmall.fontSize }]}>
+              4. Go back to Settings → Developer Options
+            </Text>
+            <Text style={[styles.stepText, { color: colors.textSecondary, fontSize: typography.bodySmall.fontSize }]}>
+              5. Enable Wireless Debugging
+            </Text>
+          </View>
         </View>
       </ScrollView>
-
-      <OnboardingWirelessDebugModal
-        visible={showOnboardingModal}
-        onClose={handleCloseOnboarding}
-      />
     </SafeAreaView>
   );
 }
@@ -452,6 +447,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  infoText: {},
+  stepText: {
+    marginVertical: 2,
   },
 });
 export default SettingsScreen;
