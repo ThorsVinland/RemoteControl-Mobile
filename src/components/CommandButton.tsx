@@ -1,6 +1,7 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, ViewStyle, Platform } from 'react-native';
+import { TouchableOpacity, Text, StyleSheet, ViewStyle, Platform, Image } from 'react-native';
 import { useTheme } from '../theme';
+import { Icons, IconName } from '../theme/icons';
 
 interface CommandButtonProps {
   title: string;
@@ -9,6 +10,7 @@ interface CommandButtonProps {
   textColor?: string;
   disabled?: boolean;
   style?: ViewStyle;
+  iconName?: IconName;
 }
 
 export function CommandButton({
@@ -18,10 +20,37 @@ export function CommandButton({
   textColor,
   disabled = false,
   style,
+  iconName,
 }: CommandButtonProps) {
-  const { colors, typography, spacing, shadows } = useTheme();
+  const { colors, typography, spacing, shadows, isDark } = useTheme();
 
   const shadowStyle = Platform.OS === 'ios' ? shadows.small.ios : shadows.small.android;
+
+  let content = (
+    <Text
+      style={[
+        styles.text,
+        {
+          fontSize: typography.button.fontSize,
+          fontWeight: typography.button.fontWeight,
+          color: textColor || colors.text,
+        },
+      ]}
+    >
+      {title}
+    </Text>
+  );
+
+  if (iconName && Icons[iconName]) {
+    // Determine which icon source to use based on theme mode
+    const source = isDark ? Icons[iconName].light : Icons[iconName].dark;
+    content = (
+      <Image
+        source={source}
+        style={{ width: 48, height: 48, resizeMode: 'contain' }}
+      />
+    );
+  }
 
   return (
     <TouchableOpacity
@@ -39,18 +68,7 @@ export function CommandButton({
       ]}
       activeOpacity={0.7}
     >
-      <Text
-        style={[
-          styles.text,
-          {
-            fontSize: typography.button.fontSize,
-            fontWeight: typography.button.fontWeight,
-            color: textColor || colors.text,
-          },
-        ]}
-      >
-        {title}
-      </Text>
+      {content}
     </TouchableOpacity>
   );
 }

@@ -17,6 +17,14 @@ export type RootStackParamList = {
 
 const Stack = createStackNavigator<RootStackParamList>();
 
+import { CustomAlert } from '../components/CustomAlert';
+import { useCustomAlert } from '../hooks/useCustomAlert';
+
+function GlobalAlert() {
+  const alertState = useCustomAlert();
+  return <CustomAlert {...alertState} />;
+}
+
 export function AppNavigator() {
   const { colors, typography } = useTheme();
 
@@ -83,6 +91,7 @@ export function AppNavigator() {
           }}
         />
       </Stack.Navigator>
+      <GlobalAlert />
     </NavigationContainer>
   );
 }

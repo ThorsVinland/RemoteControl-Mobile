@@ -1,14 +1,18 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
+import { useCustomAlert } from '../hooks/useCustomAlert';
 import { usePCScanner } from '../hooks/usePCScanner';
 import { PCCard } from '../components/PCCard';
 import { CommandButton } from '../components/CommandButton';
+import { OnboardingWirelessDebugModal } from '../components/OnboardingWirelessDebugModal';
 import { SoundService } from '../services/SoundService';
 import { ApiService } from '../services/ApiService';
 import { showToast } from '../utils/toast';
+import { STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN } from '../utils/constants';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 
@@ -20,6 +24,7 @@ interface HomeScreenProps {
 
 export function HomeScreen({ navigation }: HomeScreenProps) {
   const { colors, typography, spacing, shadows } = useTheme();
+  const { showAlert } = useCustomAlert();
   const { startScan, stopScan, isScanning, scanProgress } = usePCScanner();
   const discoveredPCs = useStore((state) => state.discoveredPCs);
   const setConnectedPC = useStore((state) => state.setConnectedPC);
@@ -27,19 +32,42 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   const loadSavedPCs = useStore((state) => state.loadSavedPCs);
   const updatePCOnlineState = useStore((state) => state.updatePCOnlineState);
 
+  const [showOnboardingModal, setShowOnboardingModal] = useState(false);
+
   useEffect(() => {
     loadSavedPCs();
+    checkOnboarding();
   }, [loadSavedPCs]);
+
+  const checkOnboarding = async () => {
+    try {
+      const hasSeen = await AsyncStorage.getItem(STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN);
+      if (!hasSeen) {
+        setShowOnboardingModal(true);
+      }
+    } catch (e) {
+      console.warn('Failed to check onboarding status:', e);
+    }
+  };
+
+  const handleCloseOnboarding = async () => {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN, 'true');
+    } catch (e) {
+      console.warn('Failed to save onboarding status:', e);
+    }
+    setShowOnboardingModal(false);
+  };
 
   const handleWakePC = async (offlinePC: typeof discoveredPCs[0]) => {
     if (!offlinePC.mac) {
-      Alert.alert('Error', 'No MAC address saved for this PC. Cannot wake it up.');
+      showAlert('Error', 'No MAC address saved for this PC. Cannot wake it up.', [{ text: 'OK' }]);
       return;
     }
 
     const onlinePC = discoveredPCs.find((pc) => pc.isOnline);
     if (!onlinePC) {
-      Alert.alert(
+      showAlert(
         '⚠️ No Online PC',
         'At least one PC must be online to send a Wake signal.',
         [{ text: 'OK', style: 'default' }]
@@ -91,7 +119,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
       return;
     }
 
-    Alert.alert(
+    showAlert(
       'Kill All Servers',
       `This will stop the Java server on all ${count} discovered PC(s). Are you sure?`,
       [
@@ -117,8 +145,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
             showToast(`Kill signal sent to ${count} PC(s)`);
           },
         },
-      ],
-      { cancelable: true }
+      ]
     );
   };
 
@@ -151,7 +178,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
               ip={item.ip}
               isOnline={item.isOnline}
               onPress={() => handleSelectPC(item)}
-              onWake={() => handleWakePC(item)}
+              // onWake={() => handleWakePC(item)}
             />
           )}
           contentContainerStyle={{ flexGrow: 1, paddingBottom: 100 }}
@@ -189,7 +216,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
             title={isScanning ? 'Stop Scanning' : 'Scan Network'}
             onPress={isScanning ? stopScan : startScan}
             backgroundColor={colors.scanButton}
-            textColor="#FFFFFF"
+            textColor={colors.surface}
           />
         </View>
       </View>
@@ -199,7 +226,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
           style={[
             styles.fab,
             {
-              backgroundColor: '#B71C1C',
+              backgroundColor: colors.stopServer,
               right: spacing.md,
               bottom: spacing.lg + 120,
             },
@@ -212,13 +239,18 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
           <Text
             style={[
               styles.fabText,
-              { fontSize: typography.button.fontSize, fontWeight: typography.button.fontWeight },
+              { fontSize: typography.button.fontSize, fontWeight: typography.button.fontWeight, color: colors.surface },
             ]}
           >
             Kill All Servers
           </Text>
         </TouchableOpacity>
       )}
+
+      <OnboardingWirelessDebugModal
+        visible={showOnboardingModal}
+        onClose={handleCloseOnboarding}
+      />
     </SafeAreaView>
   );
 }
@@ -267,7 +299,6 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   fabText: {
-    color: '#FFFFFF',
   },
 });
 

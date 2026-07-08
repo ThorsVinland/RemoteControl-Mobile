@@ -1,0 +1,111 @@
+مشروع React Native / Expo / TypeScript لتطبيق التحكم بالحاسوب عن بعد (RemoteControl-Mobile).
+
+قبل البدء: تحقق اولا اذا كان الملف D:\App Mobile\react-native\RemoteControl-Mobile\review.txt موجودا. اذا كان موجودا، اقرأه اولا لتعرف اي جزء تم انجازه سابقا وابدأ من الجزء الذي يليه مباشرة. لا تعيد عمل جزء منجز.
+
+بعد الانتهاء من كل جزء ادناه، اضف نتيجة العمل (ملخص بما تم تعديله/انشاؤه، اسماء الملفات المتأثرة، وأي ملاحظة او مشكلة واجهتك) الى نهاية الملف:
+D:\App Mobile\react-native\RemoteControl-Mobile\review.txt
+مع كتابة رقم الجزء بوضوح (مثلا "== الجزء 1 - منجز ==") قبل كل اضافة. لا تحذف المحتوى السابق للملف، فقط اضف (append).
+
+اعمل جزء واحد فقط في كل مرة، واكتب نتيجته فالملف، ثم انتقل للجزء التالي.
+
+ملاحظات عامة تنطبق على كل الاجزاء:
+- الالوان الحالية للثيم موجودة في src/theme/colors.ts (dark/light) وتُستعمل عبر useTheme() من src/theme/index.ts الذي يعطي colors, isDark.
+- الايقونات موجودة في: assets/icons/
+  اسماء الملفات الحالية: default.png, enter_dark.png, enter_light.png, hibernate_dark.png, hibernate_light.png, lock_dark.png, lock_light.png, "mute _light.png" (لاحظ يوجد مسافة زائدة فالاسم يجب تصحيحها او التعامل معها), mute_dark.png, next-button_dark.png, next-button_light.png, pause_dark.png, pause_light.png, "play-buttton_dark.png", "play-buttton_light.png" (لاحظ الاسم فيه خطأ املائي buttton بثلاث t، استعمله كما هو موجود بالضبط او صححه فالمجلد واذكر ذلك فـ review.txt), poweroff_dark.png, poweroff_light.png, prev-button_dark.png, prev-button_light.png, restart_dark.png, restart_light.png, volume-down_dark.png, volume-down_light.png, volumeup_dark.png, volumeup_light.png, default.png (اخضر، ايقونة افتراضية للتطبيقات).
+- اختر الايقونة dark او light حسب isDark من useTheme() (وليس حسب لون الخلفية بل حسب اسم الملف المناسب: عندما isDark=true استعمل نسخة _light من الايقونة لانها بيضاء وتظهر واضحة على خلفية داكنة، والعكس عندما isDark=false استعمل نسخة _dark لانها سوداء وتظهر واضحة على خلفية فاتحة. تأكد من هذا المنطق بنفسك بالنظر لالوان الايقونات قبل التطبيق).
+- لا تكسر اي وظيفة موجودة حاليا (الاتصال، الاوامر، التنقل بين الشاشات...).
+- استعمل TypeScript بشكل صحيح مع الانواع الموجودة فالمشروع.
+
+================================================================
+الجزء 1: دمج الايقونات فـ CommandButton
+================================================================
+- عدل src/components/CommandButton.tsx لدعم خاصية اختيارية جديدة iconSource (require لصورة) او iconName (اسم منطقي يحدد الصورة تلقائيا حسب isDark). اختر الطريقة الانسب لبنية Expo/RN (مثلا Image من react-native مع require ثابتة، لان require الديناميكي غير مدعوم فـ Metro - لذلك اعمل خريطة (map) ثابتة تربط كل اسم منطقي بمساري dark/light).
+- عندما توجد ايقونة للزر: اخف النص (title) كليا واعرض فقط الايقونة فـ منتصف الزر تماما (alignItems/justifyContent center)، بحجم 64x64 بكسل بالضبط (width: 64, height: 64, resizeMode: 'contain').
+- عندما لا توجد ايقونة: يبقى السلوك القديم كما هو (نص فقط) للحفاظ على التوافق مع اي استعمال آخر للمكون.
+- فـ src/screens/ControlScreen.tsx: طبق الايقونات المناسبة على الازرار التالية بالاعتماد على الاسماء المتوفرة فـ assets/icons، واحذف النص (title) من هذه الازرار تحديدا:
+  - Power Off -> poweroff
+  - Restart -> restart
+  - Hibernate -> hibernate
+  - Lock -> lock
+  - Vol + -> volumeup
+  - Vol - -> volume-down
+  - Mute -> mute
+  - ⏮ Prev -> prev-button
+  - ⏯ Play/Pause -> play-buttton (استعمل حالتين ان امكن: play و pause حسب حالة التشغيل ان كانت متوفرة فالحالة الحالية، والا استعمل play-buttton بشكل ثابت واذكر ذلك فـ review.txt كملاحظة تحسين مستقبلي)
+  - Next ⏭ -> next-button
+  - Enter (فقسم Navigation) -> enter
+- الازرار التي لا تملك ايقونة متوفرة حاليا (Notepad, Notepad++, Calculator, Disconnect, Scroll Up/Down, L, R, ▲▼◀▶, Esc, Space) تبقى بالنص كما هي فـ هذا الجزء (Notepad/Notepad++/Calculator ستُحذف فـ جزء لاحق على اي حال).
+- اكتب النتيجة فـ review.txt تحت "== الجزء 1 ==".
+
+================================================================
+الجزء 2: زر Ctrl مع ازرار Navigation
+================================================================
+- فـ قسم Navigation (SectionHeader title="Navigation") داخل src/screens/ControlScreen.tsx، اضف زر جديد باسم "Ctrl" بجانب ازرار Esc و Space (نفس صف navBarButton او صف مستقل حسب ما يناسب التصميم، القرار لك بما لا يكسر التصميم الحالي).
+- هذا الزر يجب ان يكون قابلا للتفعيل/الالغاء (toggle) وليس ضغطة عادية: عند الضغط عليه يتحول للون مختلف (مفعّل) للدلالة ان "Ctrl" اصبح مضغوطا وسيُرسل مع الضغطة التالية على مفتاح آخر (شبيه بسلوك Ctrl فعلي على لوحة مفاتيح). خزن هذه الحالة (isCtrlActive) بـ useState داخل ControlScreen.
+- تحقق من endpoint /presskey و /command الموجودين فـ PC_Controller.java (المرفق سابقا فالمشروع)، اذا لم يكن هناك دعم لارسال ضغطة مع Ctrl حاليا، فقط اضف تعليق TODO فالكود يوضح ان الجزء الخاص بتعديل السيرفر (PC_Controller.java) سيتم لاحقا فمرحلة منفصلة، ولا تعدل السيرفر الجافا فـ هذا الجزء اطلاقا (فقط واجهة الهاتف).
+- اكتب النتيجة فـ review.txt تحت "== الجزء 2 ==".
+
+================================================================
+الجزء 3: اعادة تنظيم ترتيب الاقسام فـ ControlScreen
+================================================================
+- اعد ترتيب الاقسام بحيث يكون الترتيب من الاعلى للاسفل:
+  1. StatusBar
+  2. Navigation (الديباد + Ctrl/Esc/Space)
+  3. Volume و Media بجانب بعضهما البعض جنبا الى جنب (كل قسم ياخذ نصف عرض الشاشة تقريبا) بدل ان يكونا فوق بعض بعرض كامل، لان كل واحد منهما يحتوي 3 ازرار فقط ولا يحتاج عرض الشاشة الكامل.
+  4. Apps (سيُعاد بناؤها بالكامل فـ الجزء 6)
+  5. Shortcuts (سيُضاف فـ الجزء 7)
+  6. Connection (زر Disconnect)
+  7. Power (فـ الاسفل تماما، اخر قسم قبل قسم Mouse الثابت)
+- قسم Mouse لن يكون ضمن هذا الترتيب لانه سيصبح ثابتا فـ الاسفل خارج الـ ScrollView (الجزء 4).
+- طبق نفس منطق "دمج قسمين جنبا الى جنب لتوفير المساحة" (flexDirection: row مع flex:1 لكل قسم) على اي قسمين متجاورين صغيرين اخرين ان وجدا مستقبلا، لكن حاليا طبقه فقط على Volume + Media.
+- اكتب النتيجة فـ review.txt تحت "== الجزء 3 ==".
+
+================================================================
+الجزء 4: تثبيت قسم Mouse فـ اسفل الشاشة (position fixed)
+================================================================
+- عدل src/screens/ControlScreen.tsx بحيث:
+  - كل المحتوى الحالي (StatusBar, Navigation, Volume/Media, Apps, Shortcuts, Connection, Power) يبقى داخل ScrollView قابل للتمرير.
+  - قسم Mouse (controlPanel بكل محتوياته: scroll up/down, L, touchpad, R) يخرج من ScrollView ويوضع كـ View منفصل تحت الـ ScrollView مباشرة داخل نفس SafeAreaView، بحيث يبقى ثابتا وظاهرا دائما فوق باقي المحتوى بغض النظر عن مكان التمرير (شبيه بسلوك position: fixed فالويب، وفـ React Native يتحقق هذا بوضعه كعنصر شقيق للـ ScrollView وليس بداخله، مع flex:1 للـ ScrollView وحجم ثابت لقسم Mouse).
+  - تأكد ان الـ ScrollView يحصل على paddingBottom كافي فآخره حتى لا يختفي اخر عنصر (زر Power مثلا) خلف قسم Mouse الثابت (احسب ارتفاع قسم Mouse تقريبيا واستعمله كـ paddingBottom).
+  - حافظ على كل الـ PanResponder والمنطق الحالي لل touchpad كما هو دون اي تغيير وظيفي.
+- اكتب النتيجة فـ review.txt تحت "== الجزء 4 ==".
+
+================================================================
+الجزء 5: Alert مخصصة للتطبيق (Custom Alert)
+================================================================
+- انشئ مكون جديد src/components/CustomAlert.tsx (Modal مبني بـ react-native Modal + View + Text + TouchableOpacity) بتصميم يحترم الوان الثيم الحالي (colors.surface كخلفية، colors.text للنص، colors.border للحدود، الوان الازرار حسب نوع الفعل: destructive باستعمال colors.power او colors.error، cancel باستعمال colors.textSecondary او لون محايد، default باستعمال colors.apps). يجب ان يتغير شكلها تلقائيا حسب isDark/isLight بنفس طريقة useTheme() الحالية.
+- الخصائص المطلوبة للمكون تقريبا: visible, title, message, buttons: Array<{ text: string; onPress?: () => void; style?: 'default' | 'cancel' | 'destructive' }>, onRequestClose.
+- انشئ ايضا Hook مساعد src/hooks/useCustomAlert.ts (او Context عام) يوفر دالة showAlert(title, message, buttons) تدير حالة visible/title/message/buttons داخليا وتعيد <CustomAlert/> جاهزة للعرض، بحيث يسهل استدعاؤها من اي شاشة بدل Alert.alert من react-native مباشرة.
+- استبدل كل استدعاء لـ Alert.alert الموجود حاليا فـ المشروع باستدعاء useCustomAlert / showAlert بدلا منه، فـ هذه الاماكن بالضبط:
+  - src/utils/toast.ts (استدعاء Alert.alert('PC Server', message, ...) على iOS) — ان لم يكن ممكنا استعمال Hook هنا لانها دالة عامة خارج مكون React، حول toast.ts لدعم تمرير دالة showAlert اليه او استعمل حلا مناسبا (مثلا event emitter بسيط او الابقاء عليه كما هو مع ملاحظة فـ review.txt تشرح لماذا تعذر تحويله، القرار التقني لك).
+  - src/screens/HomeScreen.tsx فـ 3 اماكن (handleWakePC مرتين، handleKillAllServers مرة) استبدلها بـ CustomAlert.
+- اضف فـ src/screens/ControlScreen.tsx تأكيدا (CustomAlert) قبل تنفيذ كل من: Power Off, Restart, Hibernate (حاليا تُنفذ مباشرة بدون اي تأكيد عبر executeCommand) وكذلك قبل Disconnect (حاليا handleDisconnect تُنفذ مباشرة بدون تأكيد). اجعل نص كل رسالة تأكيد مناسبا لنوع الفعل (مثلا "هل انت متأكد من اطفاء الحاسوب؟" مع زرين Cancel/destructive Confirm).
+- اكتب النتيجة فـ review.txt تحت "== الجزء 5 ==".
+
+================================================================
+الجزء 6: اعادة بناء قسم Apps بالكامل
+================================================================
+- احذف الازرار الحالية الثابتة Notepad, Notepad++, Calculator من src/screens/ControlScreen.tsx وقسم Apps بشكله الحالي.
+- ابن قسم Apps جديد كالتالي:
+  - زر "+" لاضافة تطبيق جديد.
+  - عند الضغط على "+": افتح Modal/شاشة جديدة تعرض قائمة تطبيقات الحاسوب المتاحة (سيتم جلبها من endpoint جديد سيُضاف لاحقا فالسيرفر الجافا، اسمه المقترح GET /listapps يرجع JSON فيه array من {name, path/id, iconBase64 او iconUrl}). فـ هذا الجزء (الهاتف فقط) اكتب دالة جديدة فـ src/services/ApiService.ts باسم listApps(ip) تتوقع الرد بهذا الشكل تقريبا: [{ "id": string, "name": string, "iconUrl": string | null }], وتعالج الاخطاء بنفس نمط بقية دوال الملف (AbortController + timeout 3000ms).
+  - فـ شاشة/Modal اختيار التطبيقات: اعرض كل تطبيق بايقونته (Image من iconUrl، وان فشل التحميل onError استعمل assets/icons/default.png) واسمه، مع امكانية اختيار اكثر من تطبيق فـ نفس المرة (Checkbox او تحديد متعدد بلمسة). التطبيقات المضافة مسبقا (الموجودة فـ القائمة المحفوظة محليا) يجب ان تظهر لكنها غير قابلة للمس/الاختيار من جديد (disabled بصريا، مثلا بشفافية اقل + عدم استجابة للضغط).
+  - بعد الاختيار والتأكيد، احفظ التطبيقات المختارة محليا (AsyncStorage، بنفس نمط بقية المشروع، مفتاح جديد مثلا STORAGE_KEY_SAVED_APPS اضفه فـ src/utils/constants.ts) واعرضها كازرار جديدة فـ قسم Apps فـ ControlScreen: كل زر يعرض ايقونة التطبيق فـ المنتصف واسم التطبيق تحت الزر (اسم دائما ظاهر كنص Text منفصل تحت الصورة، ليس مخفيا كما فعلنا مع بقية الازرار فـ الجزء 1). عند الضغط على الزر يرسل امر فتح هذا التطبيق (استعمل executeCommand او ApiService.sendCommand بتمرير معرف/مسار التطبيق حسب ما يرجعه listApps).
+  - اضف امكانية حذف تطبيق من القائمة المضافة (مثلا الضغط المطول long press على زر التطبيق يظهر CustomAlert للتأكيد قبل الحذف، ثم يحذفه من AsyncStorage ومن العرض).
+- لا تعدل PC_Controller.java فـ هذا الجزء، فقط اكتب فـ review.txt قائمة بالتعديلات المطلوبة لاحقا على السيرفر الجافا (endpoint /listapps الذي يرجع تطبيقات الجهاز، وربما endpoint لفتح تطبيق حسب path)، لاننا سنعمل عليها فـ مرحلة لاحقة منفصلة تخص الحاسوب.
+- اكتب النتيجة فـ review.txt تحت "== الجزء 6 ==".
+
+================================================================
+الجزء 7: قسم Shortcuts (اختصارات لوحة المفاتيح)
+================================================================
+- اضف قسم جديد "Shortcuts" فـ src/screens/ControlScreen.tsx (بين Apps و Connection حسب الترتيب المحدد فالجزء 3).
+- اضف زر "+" لاضافة اختصار جديد، يفتح Modal بسيط يسمح للمستخدم بتكوين اختصار من مجموعة مفاتيح (مثلا اختيار من قائمة: Ctrl, Alt, Shift, Win + مفتاح حرف/رقم/سهم يكتبه المستخدم او يختاره)، امثلة يجب ان تعمل: Ctrl+C, Ctrl+Win+Right/Left.
+- احفظ الاختصارات المضافة محليا بـ AsyncStorage (مفتاح جديد فـ constants.ts مثلا STORAGE_KEY_SHORTCUTS) وكل اختصار محفوظ يظهر كزر بنص يوضح تركيبته (مثلا "Ctrl+C") فـ قسم Shortcuts، مع امكانية حذفه (long press + CustomAlert تأكيد، بنفس نمط حذف التطبيقات فالجزء 6).
+- عند الضغط على زر اختصار: ارسل الامر عبر ApiService (اضف دالة جديدة مثلا pressShortcut(ip, keys: string[]) فـ src/services/ApiService.ts ترسل POST الى endpoint جديد سيُنشأ لاحقا فـ السيرفر، اقترح اسمه /shortcut مع body مثل {"keys": ["ctrl","win","right"]}). لا تعدل PC_Controller.java الآن، فقط اكتب فـ review.txt المواصفة الدقيقة المطلوبة لهذا الـ endpoint لنعملها لاحقا فـ مرحلة الحاسوب.
+- اكتب النتيجة فـ review.txt تحت "== الجزء 7 ==".
+
+================================================================
+بعد انتهاء كل الاجزاء (1 الى 7)، اكتب فـ نهاية review.txt قسم "== ملخص نهائي ==" يلخص:
+- كل الملفات التي تم انشاؤها او تعديلها.
+- كل التعديلات المطلوبة لاحقا على PC_Controller.java (endpoints جديدة: /listapps, /shortcut, ودعم Ctrl مع presskey ان لزم) لتجميعها فـ مرحلة تعديل كود الحاسوب القادمة.
+================================================================

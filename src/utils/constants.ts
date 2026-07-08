@@ -4,8 +4,12 @@ export const AUTO_RETRY_INTERVAL = 5000;
 export const DEFAULT_DEVICE_NAME = 'My Phone';
 
 // Storage keys
+export const STORAGE_KEY = '@discovered_pcs';
+export const STORAGE_KEY_SAVED_APPS = '@saved_apps';
+export const STORAGE_KEY_SHORTCUTS = '@saved_shortcuts';
 export const STORAGE_KEY_DEVICE_NAME = 'pccontroller_device_name';
 export const STORAGE_KEY_THEME_MODE = 'pccontroller_theme_mode';
+export const STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN = '@onboarding_wireless_debug_shown';
 export const SECURE_KEY_DEVICE_UUID = 'pccontroller_device_uuid';
 
 // Available Command Identifiers

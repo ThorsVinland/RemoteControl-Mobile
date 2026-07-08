@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, Platform, TouchableOpacity, Switch } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
 import { CommandButton } from '../components/CommandButton';
+import { OnboardingWirelessDebugModal } from '../components/OnboardingWirelessDebugModal';
 import { showToast } from '../utils/toast';
+import { STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN } from '../utils/constants';
 
 export function SettingsScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -17,6 +20,26 @@ export function SettingsScreen() {
   const setSoundsEnabled = useStore((state) => state.setSoundsEnabled);
 
   const [inputName, setInputName] = useState(deviceName);
+  const [showOnboardingModal, setShowOnboardingModal] = useState(false);
+
+  const handleShowOnboarding = async () => {
+    // Clear stored state to re-show
+    try {
+      await AsyncStorage.removeItem(STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN);
+    } catch (e) {
+      console.warn('Failed to clear onboarding state:', e);
+    }
+    setShowOnboardingModal(true);
+  };
+
+  const handleCloseOnboarding = async () => {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_ONBOARDING_WIRELESS_DEBUG_SHOWN, 'true');
+    } catch (e) {
+      console.warn('Failed to save onboarding status:', e);
+    }
+    setShowOnboardingModal(false);
+  };
 
   const handleSaveDeviceName = async () => {
     if (!inputName.trim()) {
@@ -34,7 +57,7 @@ export function SettingsScreen() {
   const renderThemeButton = (optionMode: 'dark' | 'light' | 'system', label: string) => {
     const isSelected = mode === optionMode;
     const buttonBg = isSelected ? colors.scanButton : colors.surfaceVariant;
-    const labelColor = isSelected ? '#FFFFFF' : colors.text;
+    const labelColor = isSelected ? colors.surface : colors.text;
 
     return (
       <TouchableOpacity
@@ -167,8 +190,8 @@ export function SettingsScreen() {
               <CommandButton
                 title="Save"
                 onPress={handleSaveDeviceName}
-                backgroundColor={colors.saveButton}
-                textColor="#FFFFFF"
+                backgroundColor={colors.scanButton}
+                textColor={colors.surface}
                 style={styles.saveButton}
               />
             </View>
@@ -256,8 +279,9 @@ export function SettingsScreen() {
             <Switch
               value={soundsEnabled}
               onValueChange={setSoundsEnabled}
-              trackColor={{ false: colors.border, true: colors.success }}
-              thumbColor={Platform.OS === 'android' ? '#ffffff' : undefined}
+              trackColor={{ false: colors.border, true: colors.scanButton }}
+              thumbColor={Platform.OS === 'android' ? colors.surface : undefined}
+              ios_backgroundColor={colors.border}
             />
           </View>
         </View>
@@ -323,7 +347,44 @@ export function SettingsScreen() {
             </Text>
           </View>
         </View>
+
+        {/* Re-show Onboarding Section */}
+        <View
+          style={[
+            styles.sectionCard,
+            {
+              backgroundColor: colors.cardBackground,
+              borderColor: colors.cardBorder,
+              padding: spacing.md,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.sectionTitle,
+              {
+                fontSize: typography.h3.fontSize,
+                fontWeight: typography.h3.fontWeight,
+                color: colors.text,
+                marginBottom: spacing.md,
+              },
+            ]}
+          >
+            Tips
+          </Text>
+          <CommandButton
+            title="Show Wireless Debugging Tip"
+            onPress={handleShowOnboarding}
+            backgroundColor={colors.surfaceVariant}
+            textColor={colors.text}
+          />
+        </View>
       </ScrollView>
+
+      <OnboardingWirelessDebugModal
+        visible={showOnboardingModal}
+        onClose={handleCloseOnboarding}
+      />
     </SafeAreaView>
   );
 }

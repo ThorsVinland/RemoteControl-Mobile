@@ -12,6 +12,7 @@ interface PCCardProps {
 
 export function PCCard({ name, ip, isOnline = true, onPress, onWake }: PCCardProps) {
   const { colors, typography, spacing, shadows } = useTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
   const shadowStyle = Platform.OS === 'ios' ? shadows.small.ios : shadows.small.android;
 
   return (
@@ -36,7 +37,7 @@ export function PCCard({ name, ip, isOnline = true, onPress, onWake }: PCCardPro
       </View>
       <View style={styles.infoContainer}>
         <View style={styles.nameRow}>
-          <View style={[styles.statusDot, { backgroundColor: isOnline ? '#4CAF50' : '#F44336' }]} />
+          <View style={[styles.statusDot, { backgroundColor: isOnline ? colors.statusConnected : colors.statusDisconnected }]} />
           <Text
             style={[styles.name, { fontSize: typography.h3.fontSize, fontWeight: typography.h3.fontWeight, color: colors.text }]}
             numberOfLines={1}
@@ -61,7 +62,7 @@ export function PCCard({ name, ip, isOnline = true, onPress, onWake }: PCCardPro
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any) => StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -99,7 +100,7 @@ const styles = StyleSheet.create({
     // Stylings applied dynamically
   },
   wakeButton: {
-    backgroundColor: '#E65100',
+    backgroundColor: colors.media,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 6,

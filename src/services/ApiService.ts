@@ -296,4 +296,60 @@ export class ApiService {
       throw error;
     }
   }
+
+  static async listApps(ip: string): Promise<{ id: string; name: string; iconUrl: string | null }[]> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/listapps`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: { 'Accept': 'application/json' },
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async pressShortcut(ip: string, keys: string[]): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/shortcut`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/plain' },
+        body: JSON.stringify({ keys }),
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async getPlaybackState(ip: string): Promise<boolean> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/playbackstate`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: { 'Accept': 'text/plain' },
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      const state = await response.text();
+      return state === 'playing';
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
 }

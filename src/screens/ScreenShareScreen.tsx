@@ -12,7 +12,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 
 type Props = StackScreenProps<RootStackParamList, 'ScreenShare'>;
 
-// حساسية الحركة: كل بكسل يتحرك به الإصبع = هذا العدد من البكسلات على شاشة الكمبيوتر
+// Movement sensitivity: every pixel moved by finger = this many pixels on the computer screen
 const TOUCHPAD_SENSITIVITY = 1.6;
 
 function clamp(value: number, min: number, max: number) {
@@ -37,7 +37,7 @@ export function ScreenShareScreen({ route, navigation }: Props) {
   const isDragging = useRef<boolean>(false);
   const touchStart = useRef<{ time: number } | null>(null);
   const prevDelta = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  // آخر موضع افتراضي للماوس (نتتبعه محليًا لأن الـ touchpad يعمل بشكل نسبي وليس مطلقًا)
+  // Last virtual mouse position (tracked locally because touchpad is relative, not absolute)
   const virtualMousePos = useRef({ x: pcScreenSize.width / 2, y: pcScreenSize.height / 2 });
   const singleTapTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modeRef = useRef(mode);
@@ -132,8 +132,8 @@ export function ScreenShareScreen({ route, navigation }: Props) {
     ApiService.scroll(ip, amount).catch(() => {});
   };
 
-  // منطقة الـ touchpad: تعمل بشكل نسبي (مثل تراك باد اللابتوب)
-  // كل حركة إصبع تُترجم إلى فرق (delta) يُضاف إلى موضع افتراضي للماوس نتتبعه محليًا
+  // Touchpad area: works relatively (like laptop trackpad)
+  // Every finger movement translates to a delta added to a local virtual mouse position
   const touchPadResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => modeRef.current === 'control',
@@ -153,7 +153,7 @@ export function ScreenShareScreen({ route, navigation }: Props) {
           isDragging.current = true;
         }
 
-        // gestureState.dx/dy تراكمية منذ بداية اللمسة، فنحسب الفرق عن آخر تحديث يدويًا
+        // gestureState.dx/dy are cumulative since touch start, calculate delta manually from last update
         const deltaX = dx - prevDelta.current.x;
         const deltaY = dy - prevDelta.current.y;
         prevDelta.current = { x: dx, y: dy };
@@ -233,7 +233,7 @@ export function ScreenShareScreen({ route, navigation }: Props) {
           <View style={styles.streamViewport}>
             <WebView
               source={{ uri: streamUrl }}
-              style={{ flex: 1, backgroundColor: '#000' }}
+              style={{ flex: 1, backgroundColor: colors.background }}
               scrollEnabled={false}
               bounces={false}
               cacheEnabled={false}
@@ -265,13 +265,13 @@ export function ScreenShareScreen({ route, navigation }: Props) {
 
           {mode === 'control' ? (
             <View style={[styles.controlPanel, { backgroundColor: colors.surface }]} pointerEvents="auto">
-              {/* زر السكرول للأعلى + زر الوسط */}
+              {/* Scroll up button + middle button */}
               <View style={styles.scrollButtonsRow}>
                 <TouchableOpacity
                   style={[styles.wheelButton, { backgroundColor: colors.apps }]}
                   onPress={() => handleScrollButton(-3)}
                 >
-                  <Text style={styles.controlButtonText}>▲ Scroll Up</Text>
+                  <Text style={[styles.controlButtonText, { color: colors.surface }]}>▲ Scroll Up</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.middleButton, { backgroundColor: colors.apps }]}
@@ -281,7 +281,7 @@ export function ScreenShareScreen({ route, navigation }: Props) {
                 </TouchableOpacity>
               </View>
 
-              {/* الصف الرئيسي: زر يسار - مساحة الماوس (touchpad) - زر يمين */}
+              {/* Main row: left button - touchpad area - right button */}
               <View style={styles.padRow}>
                 <TouchableOpacity
                   style={[styles.sideMouseButton, { backgroundColor: colors.apps }]}
@@ -305,20 +305,20 @@ export function ScreenShareScreen({ route, navigation }: Props) {
                 </TouchableOpacity>
               </View>
 
-              {/* زر السكرول للأسفل */}
+              {/* Scroll down button */}
               <View style={styles.scrollButtonsRow}>
                 <TouchableOpacity
                   style={[styles.wheelButton, { backgroundColor: colors.apps }]}
                   onPress={() => handleScrollButton(3)}
                 >
-                  <Text style={styles.controlButtonText}>▼ Scroll Down</Text>
+                  <Text style={[styles.controlButtonText, { color: colors.surface }]}>▼ Scroll Down</Text>
                 </TouchableOpacity>
 
                 {/* <TouchableOpacity
                   style={[styles.keyboardBtn, { backgroundColor: colors.apps }]}
                   onPress={() => inputRef.current?.focus()}
                 >
-                  <Text style={{ color: '#fff' }}>⌨️ Keyboard</Text>
+                  <Text style={{ color: colors.surface }}>⌨️ Keyboard</Text>
                 </TouchableOpacity> */}
               </View>
             </View>
@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     opacity: 0.96,
   },
-  // لوحة التحكم الجديدة أسفل الشاشة بالكامل
+  // New control panel at the bottom of the entire screen
   controlPanel: {
     padding: 12,
     gap: 10,
@@ -444,7 +444,6 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   controlButtonText: {
-    color: '#fff',
     fontWeight: '700',
     fontSize: 12,
   },

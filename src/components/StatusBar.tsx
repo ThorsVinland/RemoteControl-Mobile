@@ -10,6 +10,7 @@ interface StatusBarProps {
 
 export function StatusBar({ isConnected, isChecking, onReload }: StatusBarProps) {
   const { colors, typography, spacing } = useTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
 
   const statusColor = isConnected ? colors.statusConnected : colors.statusDisconnected;
   const statusText = isConnected ? '✅ Connected' : '❌ Disconnected';
@@ -47,7 +48,7 @@ export function StatusBar({ isConnected, isChecking, onReload }: StatusBarProps)
         activeOpacity={0.7}
       >
         {isChecking ? (
-          <ActivityIndicator size="small" color="#FFFFFF" />
+          <ActivityIndicator size="small" color={colors.surface} />
         ) : (
           <Text style={[styles.reloadText, { fontSize: typography.label.fontSize, fontWeight: typography.label.fontWeight }]}>
             Reconnect
@@ -58,7 +59,7 @@ export function StatusBar({ isConnected, isChecking, onReload }: StatusBarProps)
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -86,7 +87,7 @@ const styles = StyleSheet.create({
     minWidth: 90,
   },
   reloadText: {
-    color: '#FFFFFF',
+    color: colors.surface,
   },
 });
 export default StatusBar;

@@ -1,0 +1,1420 @@
+== 1 ==
+محتوى الملف: src/screens/ControlScreen.tsx
+```tsx
+import React, { useEffect, useRef } from 'react';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Text, PanResponder } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useStore } from '../store';
+import { useTheme } from '../theme';
+import { useAutoRetry } from '../hooks/useAutoRetry';
+import { useCommand } from '../hooks/useCommand';
+import { showToast } from '../utils/toast';
+import { StatusBar } from '../components/StatusBar';
+import { SectionHeader } from '../components/SectionHeader';
+import { CommandButton } from '../components/CommandButton';
+import { COMMANDS } from '../utils/constants';
+import { ApiService } from '../services/ApiService';
+import { StackNavigationProp } from '@react-navigation/stack';
+import { RootStackParamList } from '../navigation/AppNavigator';
+
+type ControlScreenNavigationProp = StackNavigationProp<RootStackParamList, 'Control'>;
+
+interface ControlScreenProps {
+  navigation: ControlScreenNavigationProp;
+}
+
+const TOUCHPAD_SENSITIVITY = 1.6;
+
+export function ControlScreen({ navigation }: ControlScreenProps) {
+  const { colors, spacing } = useTheme();
+  const connectedPC = useStore((state) => state.connectedPC);
+  const ip = connectedPC?.ip ?? '';
+  const setConnectedPC = useStore((state) => state.setConnectedPC);
+  const { isConnected, isChecking, checkConnection } = useAutoRetry();
+  const { executeCommand, isLoading } = useCommand();
+
+  const lastTap = useRef<number>(0);
+  const lastMoveTime = useRef<number>(0);
+  const isDragging = useRef<boolean>(false);
+  const touchStart = useRef<{ time: number } | null>(null);
+  const prevDelta = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const virtualMousePos = useRef({ x: 960, y: 540 });
+  const singleTapTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (singleTapTimeout.current) {
+        clearTimeout(singleTapTimeout.current);
+      }
+    };
+  }, []);
+
+  const handleMouseButton = (button: 'left' | 'right' | 'middle') => {
+    ApiService.clickMouse(ip, button).catch(() => {});
+  };
+
+  const handleScrollButton = (amount: number) => {
+    ApiService.scroll(ip, amount).catch(() => {});
+  };
+
+  const touchPadResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+
+      onPanResponderGrant: () => {
+        isDragging.current = false;
+        prevDelta.current = { x: 0, y: 0 };
+        touchStart.current = { time: Date.now() };
+      },
+
+      onPanResponderMove: (_e, gestureState) => {
+        const { dx, dy } = gestureState;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+
+        if (distance > 5) {
+          isDragging.current = true;
+        }
+
+        const deltaX = dx - prevDelta.current.x;
+        const deltaY = dy - prevDelta.current.y;
+        prevDelta.current = { x: dx, y: dy };
+
+        virtualMousePos.current = {
+          x: virtualMousePos.current.x + deltaX * TOUCHPAD_SENSITIVITY,
+          y: virtualMousePos.current.y + deltaY * TOUCHPAD_SENSITIVITY,
+        };
+
+        const now = Date.now();
+        if (now - lastMoveTime.current > 30) {
+          lastMoveTime.current = now;
+          ApiService.moveMouse(
+            ip,
+            Math.round(virtualMousePos.current.x),
+            Math.round(virtualMousePos.current.y)
+          ).catch(() => {});
+        }
+      },
+
+      onPanResponderRelease: () => {
+        if (isDragging.current) {
+          isDragging.current = false;
+          touchStart.current = null;
+          return;
+        }
+
+        const duration = Date.now() - (touchStart.current?.time ?? 0);
+
+        if (duration > 500) {
+          ApiService.clickMouse(ip, 'right').catch(() => {});
+          touchStart.current = null;
+          return;
+        }
+
+        const now = Date.now();
+        if (now - lastTap.current < 300) {
+          if (singleTapTimeout.current) {
+            clearTimeout(singleTapTimeout.current);
+            singleTapTimeout.current = null;
+          }
+          ApiService.doubleClick(ip, 'left').catch(() => {});
+          lastTap.current = 0;
+        } else {
+          lastTap.current = now;
+          singleTapTimeout.current = setTimeout(() => {
+            if (Date.now() - lastTap.current >= 280) {
+              ApiService.clickMouse(ip, 'left').catch(() => {});
+            }
+          }, 300);
+        }
+
+        touchStart.current = null;
+      },
+    })
+  ).current;
+
+  // Update navigation header title to PC hostname, fallback to Home Screen if null
+  useEffect(() => {
+    if (connectedPC) {
+      navigation.setOptions({
+        title: connectedPC.name,
+        headerRight: () => (
+          <TouchableOpacity
+            onPress={() => navigation.navigate('ScreenShare', { ip: connectedPC.ip, pcName: connectedPC.name })}
+            style={{ marginRight: 16 }}
+            activeOpacity={0.7}
+          >
+            <Text style={{ fontSize: 16, fontWeight: '600', color: colors.apps }}>Screen Share</Text>
+          </TouchableOpacity>
+        ),
+      });
+    } else {
+      navigation.navigate('Home');
+    }
+  }, [connectedPC, navigation]);
+
+  const handleDisconnect = async () => {
+    if (!connectedPC) return;
+    const pcName = connectedPC.name;
+    const pcIp = connectedPC.ip;
+
+    try {
+      // Send GET /disconnect to server
+      await ApiService.disconnect(pcIp);
+    } catch (error) {
+      console.warn('Network disconnect endpoint failed (PC server may be offline):', error);
+    } finally {
+      // Disconnect locally
+      setConnectedPC(null);
+      showToast(`Disconnected from ${pcName}`);
+    }
+  };
+
+  if (!connectedPC) {
+    return null;
+  }
+
+  return (
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      edges={['bottom', 'left', 'right']}
+    >
+      <ScrollView
+        contentContainerStyle={{ padding: spacing.md, paddingBottom: 32 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <StatusBar isConnected={isConnected} isChecking={isChecking} onReload={checkConnection} />
+
+        {/* Power Section */}
+        <View style={[styles.section, { marginBottom: spacing.md }]}>
+          <SectionHeader title="Power" />
+          <View style={styles.row}>
+            <CommandButton
+              title="Power Off"
+              onPress={() => executeCommand(COMMANDS.POWER_OFF)}
+              backgroundColor={colors.power}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+            <CommandButton
+              title="Restart"
+              onPress={() => executeCommand(COMMANDS.RESTART)}
+              backgroundColor={colors.power}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+          </View>
+          <View style={styles.row}>
+            <CommandButton
+              title="Hibernate"
+              onPress={() => executeCommand(COMMANDS.HIBERNATE)}
+              backgroundColor={colors.power}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+            <CommandButton
+              title="Lock"
+              onPress={() => executeCommand(COMMANDS.LOCK)}
+              backgroundColor={colors.power}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+          </View>
+        </View>
+
+        {/* Apps Section */}
+        <View style={[styles.section, { marginBottom: spacing.md }]}>
+          <SectionHeader title="Apps" />
+          <View style={styles.row}>
+            <CommandButton
+              title="Notepad"
+              onPress={() => executeCommand(COMMANDS.NOTEPAD)}
+              backgroundColor={colors.apps}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+            <CommandButton
+              title="Notepad++"
+              onPress={() => executeCommand(COMMANDS.NOTEPAD_PP)}
+              backgroundColor={colors.apps}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+            <CommandButton
+              title="Calculator"
+              onPress={() => executeCommand(COMMANDS.CALCULATOR)}
+              backgroundColor={colors.apps}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+          </View>
+        </View>
+
+        {/* Volume Section */}
+        <View style={[styles.section, { marginBottom: spacing.md }]}>
+          <SectionHeader title="Volume" />
+          <View style={styles.row}>
+            <CommandButton
+              title="Vol +"
+              onPress={() => executeCommand(COMMANDS.VOLUME_UP)}
+              backgroundColor={colors.volume}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+            <CommandButton
+              title="Vol -"
+              onPress={() => executeCommand(COMMANDS.VOLUME_DOWN)}
+              backgroundColor={colors.volume}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+            <CommandButton
+              title="Mute"
+              onPress={() => executeCommand(COMMANDS.MUTE)}
+              backgroundColor={colors.volume}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+          </View>
+        </View>
+
+        {/* Media Section */}
+        <View style={[styles.section, { marginBottom: spacing.md }]}>
+          <SectionHeader title="Media" />
+          <View style={styles.row}>
+            <CommandButton
+              title="⏮ Prev"
+              onPress={() => executeCommand(COMMANDS.PREVIOUS)}
+              backgroundColor={colors.media}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+            <CommandButton
+              title="⏯ Play/Pause"
+              onPress={() => executeCommand(COMMANDS.PLAY_PAUSE)}
+              backgroundColor={colors.media}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+            <CommandButton
+              title="Next ⏭"
+              onPress={() => executeCommand(COMMANDS.NEXT)}
+              backgroundColor={colors.media}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+          </View>
+        </View>
+
+        {/* Connection Section */}
+        <View style={[styles.section, { marginBottom: spacing.md }]}>
+          <SectionHeader title="Connection" />
+          <View style={styles.row}>
+            <CommandButton
+              title="Disconnect"
+              onPress={handleDisconnect}
+              backgroundColor={colors.reloadButton}
+              textColor="#FFFFFF"
+              disabled={isLoading}
+            />
+          </View>
+        </View>
+
+        {/* Mouse Section */}
+        <View style={[styles.section, { marginBottom: spacing.md }]}>
+          <SectionHeader title="Mouse" />
+          <View style={[styles.controlPanel, { backgroundColor: colors.surface }]} pointerEvents="auto">
+            {/* Scroll Up + Middle */}
+            <View style={styles.scrollButtonsRow}>
+              <TouchableOpacity
+                style={[styles.wheelButton, { backgroundColor: colors.apps }]}
+                onPress={() => handleScrollButton(-3)}
+              >
+                <Text style={styles.controlButtonText}>Scroll Up</Text>
+              </TouchableOpacity>
+              {/* <TouchableOpacity
+                style={[styles.middleButton, { backgroundColor: colors.apps }]}
+                onPress={() => handleMouseButton('middle')}
+              >
+                <Text style={styles.controlButtonText}>M</Text>
+              </TouchableOpacity> */}
+            </View>
+
+            {/* Left - TouchPad - Right */}
+            <View style={styles.padRow}>
+              <TouchableOpacity
+                style={[styles.sideMouseButton, { backgroundColor: colors.apps }]}
+                onPress={() => handleMouseButton('left')}
+              >
+                <Text style={styles.controlButtonText}>L</Text>
+              </TouchableOpacity>
+
+              <View
+                style={[styles.touchPad, { backgroundColor: colors.background, borderColor: colors.border }]}
+                {...touchPadResponder.panHandlers}
+              >
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}></Text>
+              </View>
+
+              <TouchableOpacity
+                style={[styles.sideMouseButton, { backgroundColor: colors.apps }]}
+                onPress={() => handleMouseButton('right')}
+              >
+                <Text style={styles.controlButtonText}>R</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Scroll Down */}
+            <View style={styles.scrollButtonsRow}>
+              <TouchableOpacity
+                style={[styles.wheelButton, { backgroundColor: colors.apps }]}
+                onPress={() => handleScrollButton(3)}
+              >
+                <Text style={styles.controlButtonText}>Scroll Down</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
+        {/* Navigation Section */}
+        <View style={[styles.section, { marginBottom: spacing.lg }]}>
+          <SectionHeader title="Navigation" color="#283593" />
+          
+          <View style={styles.dpadContainer}>
+            {/* Row 1: [empty] [▲] [empty] */}
+            <View style={styles.dpadRow}>
+              <View style={styles.dpadEmpty} />
+              <CommandButton
+                title="▲"
+                onPress={() => executeCommand(COMMANDS.ARROW_UP)}
+                backgroundColor="#5C6BC0"
+                textColor="#FFFFFF"
+                disabled={isLoading || !isConnected}
+                style={styles.dpadCircleButton}
+              />
+              <View style={styles.dpadEmpty} />
+            </View>
+
+            {/* Row 2: [◀] [Enter] [▶] */}
+            <View style={styles.dpadRow}>
+              <CommandButton
+                title="◀"
+                onPress={() => executeCommand(COMMANDS.ARROW_LEFT)}
+                backgroundColor="#5C6BC0"
+                textColor="#FFFFFF"
+                disabled={isLoading || !isConnected}
+                style={styles.dpadCircleButton}
+              />
+              <CommandButton
+                title="Enter"
+                onPress={() => executeCommand(COMMANDS.ENTER)}
+                backgroundColor="#5C6BC0"
+                textColor="#FFFFFF"
+                disabled={isLoading || !isConnected}
+                style={styles.dpadCircleButton}
+              />
+              <CommandButton
+                title="▶"
+                onPress={() => executeCommand(COMMANDS.ARROW_RIGHT)}
+                backgroundColor="#5C6BC0"
+                textColor="#FFFFFF"
+                disabled={isLoading || !isConnected}
+                style={styles.dpadCircleButton}
+              />
+            </View>
+
+            {/* Row 3: [empty] [▼] [empty] */}
+            <View style={styles.dpadRow}>
+              <View style={styles.dpadEmpty} />
+              <CommandButton
+                title="▼"
+                onPress={() => executeCommand(COMMANDS.ARROW_DOWN)}
+                backgroundColor="#5C6BC0"
+                textColor="#FFFFFF"
+                disabled={isLoading || !isConnected}
+                style={styles.dpadCircleButton}
+              />
+              <View style={styles.dpadEmpty} />
+            </View>
+          </View>
+
+          {/* Row 4: [Esc] [Space] */}
+          <View style={styles.row}>
+            <CommandButton
+              title="Esc"
+              onPress={() => executeCommand(COMMANDS.ESCAPE)}
+              backgroundColor="#5C6BC0"
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.navBarButton}
+            />
+            <CommandButton
+              title="Space"
+              onPress={() => executeCommand(COMMANDS.SPACE)}
+              backgroundColor="#5C6BC0"
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.navBarButton}
+            />
+          </View>
+        </View>
+
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  section: {
+    width: '100%',
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginBottom: 10,
+  },
+  gridButton: {
+    marginHorizontal: 4,
+  },
+  dpadContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 12,
+  },
+  dpadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dpadCircleButton: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    marginHorizontal: 6,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    flex: 0,
+  },
+  dpadEmpty: {
+    width: 72,
+    height: 72,
+    marginHorizontal: 6,
+  },
+  navBarButton: {
+    height: 52,
+    borderRadius: 8,
+    marginHorizontal: 4,
+    flex: 1,
+  },
+  controlPanel: {
+    padding: 12,
+    gap: 10,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: -2 },
+    shadowRadius: 6,
+    zIndex: 40,
+    elevation: 40,
+  },
+  scrollButtonsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  padRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+  },
+  touchPad: {
+    flex: 1,
+    height: 130,
+    borderRadius: 14,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sideMouseButton: {
+    width: 56,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  middleButton: {
+    width: 44,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  wheelButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  controlButtonText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+});
+export default ControlScreen;
+```
+
+== 2 ==
+محتوى الملف: src/components/CommandButton.tsx
+```tsx
+import React from 'react';
+import { TouchableOpacity, Text, StyleSheet, ViewStyle, Platform } from 'react-native';
+import { useTheme } from '../theme';
+
+interface CommandButtonProps {
+  title: string;
+  onPress: () => void;
+  backgroundColor: string;
+  textColor?: string;
+  disabled?: boolean;
+  style?: ViewStyle;
+}
+
+export function CommandButton({
+  title,
+  onPress,
+  backgroundColor,
+  textColor,
+  disabled = false,
+  style,
+}: CommandButtonProps) {
+  const { colors, typography, spacing, shadows } = useTheme();
+
+  const shadowStyle = Platform.OS === 'ios' ? shadows.small.ios : shadows.small.android;
+
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      style={[
+        styles.button,
+        {
+          backgroundColor: disabled ? colors.textDisabled : backgroundColor,
+          paddingVertical: spacing.md,
+          paddingHorizontal: spacing.md,
+        },
+        shadowStyle,
+        style,
+      ]}
+      activeOpacity={0.7}
+    >
+      <Text
+        style={[
+          styles.text,
+          {
+            fontSize: typography.button.fontSize,
+            fontWeight: typography.button.fontWeight,
+            color: textColor || colors.text,
+          },
+        ]}
+      >
+        {title}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
+    minHeight: 50,
+  },
+  text: {
+    textAlign: 'center',
+  },
+});
+export default CommandButton;
+```
+
+== 3 ==
+محتوى الملف: src/theme/colors.ts
+```ts
+export const colors = {
+  dark: {
+    background: '#121212',
+    surface: '#1E1E1E',
+    surfaceVariant: '#2C2C2C',
+    border: '#333333',
+    text: '#FFFFFF',
+    textSecondary: '#AAAAAA',
+    textDisabled: '#555555',
+
+    power: '#C62828',
+    powerLight: '#EF5350',
+    apps: '#1565C0',
+    appsLight: '#42A5F5',
+    volume: '#2E7D32',
+    volumeLight: '#66BB6A',
+    media: '#E65100',
+    mediaLight: '#FFA726',
+    server: '#4A148C',
+    serverLight: '#AB47BC',
+
+    success: '#4CAF50',
+    error: '#F44336',
+    warning: '#FF9800',
+    info: '#2196F3',
+
+    statusConnected: '#4CAF50',
+    statusDisconnected: '#F44336',
+
+    scanButton: '#1565C0',
+    reloadButton: '#607D8B',
+    saveButton: '#2E7D32',
+    stopServer: '#B71C1C',
+
+    cardBackground: '#1E1E1E',
+    cardBorder: '#333333',
+    inputBackground: '#2C2C2C',
+    inputBorder: '#444444',
+    inputText: '#FFFFFF',
+    placeholder: '#666666',
+  },
+  light: {
+    background: '#F5F5F5',
+    surface: '#FFFFFF',
+    surfaceVariant: '#EEEEEE',
+    border: '#DDDDDD',
+    text: '#111111',
+    textSecondary: '#555555',
+    textDisabled: '#AAAAAA',
+
+    power: '#D32F2F',
+    powerLight: '#EF9A9A',
+    apps: '#1976D2',
+    appsLight: '#90CAF9',
+    volume: '#388E3C',
+    volumeLight: '#A5D6A7',
+    media: '#F57C00',
+    mediaLight: '#FFCC80',
+    server: '#6A1B9A',
+    serverLight: '#CE93D8',
+
+    success: '#388E3C',
+    error: '#D32F2F',
+    warning: '#F57C00',
+    info: '#1976D2',
+
+    statusConnected: '#388E3C',
+    statusDisconnected: '#D32F2F',
+
+    scanButton: '#1976D2',
+    reloadButton: '#546E7A',
+    saveButton: '#388E3C',
+    stopServer: '#C62828',
+
+    cardBackground: '#FFFFFF',
+    cardBorder: '#DDDDDD',
+    inputBackground: '#F5F5F5',
+    inputBorder: '#CCCCCC',
+    inputText: '#111111',
+    placeholder: '#999999',
+  },
+} as const;
+
+export type ThemeColors = typeof colors.dark;
+```
+
+محتوى الملف: src/theme/index.ts
+```ts
+import { useColorScheme } from 'react-native';
+import { colors } from './colors';
+import { typography } from './typography';
+import { spacing } from './spacing';
+import { shadows } from './shadows';
+import { useStore } from '../store';
+
+export function useTheme() {
+  const mode = useStore((state) => state.mode);
+  const systemColorScheme = useColorScheme();
+
+  const isDark = mode === 'system' ? systemColorScheme === 'dark' : mode === 'dark';
+  const resolvedColors = isDark ? colors.dark : colors.light;
+
+  return {
+    colors: resolvedColors,
+    typography,
+    spacing,
+    shadows,
+    isDark,
+  };
+}
+export type Theme = ReturnType<typeof useTheme>;
+export { colors } from './colors';
+export { typography } from './typography';
+export { spacing } from './spacing';
+export { shadows } from './shadows';
+```
+
+== 4 ==
+محتوى الملف: src/store/themeSlice.ts
+```ts
+import { StateCreator } from 'zustand';
+import { Appearance } from 'react-native';
+
+export interface ThemeSlice {
+  mode: 'dark' | 'light' | 'system';
+  isDark: boolean;
+  setMode: (mode: 'dark' | 'light' | 'system') => void;
+  toggleTheme: () => void;
+  updateSystemTheme: () => void;
+}
+
+const resolveIsDark = (mode: 'dark' | 'light' | 'system'): boolean => {
+  if (mode === 'system') {
+    return Appearance.getColorScheme() === 'dark';
+  }
+  return mode === 'dark';
+};
+
+export const createThemeSlice: StateCreator<ThemeSlice, [], [], ThemeSlice> = (set, get) => {
+  // Listen for platform color scheme changes
+  Appearance.addChangeListener(({ colorScheme }) => {
+    if (get().mode === 'system') {
+      set({ isDark: colorScheme === 'dark' });
+    }
+  });
+
+  return {
+    mode: 'system',
+    isDark: resolveIsDark('system'),
+    setMode: (mode) => {
+      const isDark = resolveIsDark(mode);
+      set({ mode, isDark });
+    },
+    toggleTheme: () => {
+      const currentMode = get().mode;
+      let newMode: 'dark' | 'light' | 'system';
+      if (currentMode === 'dark') {
+        newMode = 'light';
+      } else if (currentMode === 'light') {
+        newMode = 'dark';
+      } else {
+        // Toggle system to opposite of current actual state
+        newMode = get().isDark ? 'light' : 'dark';
+      }
+      set({ mode: newMode, isDark: resolveIsDark(newMode) });
+    },
+    updateSystemTheme: () => {
+      if (get().mode === 'system') {
+        set({ isDark: Appearance.getColorScheme() === 'dark' });
+      }
+    },
+  };
+};
+```
+
+== 5 ==
+محتوى الملف: src/services/ApiService.ts
+```ts
+export class ApiService {
+  /**
+   * Pings the PC at the specified IP.
+   * Returns the PC Name (extracting from PONG:PC_NAME) on success.
+   * Throws an error on timeout or connection issue.
+   */
+  static async ping(ip: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+
+    try {
+      const response = await fetch(`http://${ip}:5000/ping`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'Cache-Control': 'no-cache',
+        },
+      });
+
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error('Not OK');
+      const text = await response.text();
+      if (!text.startsWith('PONG:')) throw new Error('Invalid response');
+      return text.replace('PONG:', '').trim();
+    } catch (e) {
+      clearTimeout(timeout);
+      throw e;
+    }
+  }
+
+  /**
+   * Sends a command to the PC at the specified IP.
+   * Returns the plain text response from the server.
+   * Throws an error on timeout or connection issue.
+   */
+  static async sendCommand(ip: string, command: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+
+    try {
+      const response = await fetch(`http://${ip}:5000/command`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'text/plain',
+        },
+        body: JSON.stringify({ command }),
+      });
+
+      clearTimeout(timeout);
+
+      if (!response.ok) {
+        throw new Error(`HTTP Error Status: ${response.status}`);
+      }
+
+      const text = await response.text();
+      return text;
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  /**
+   * Disconnects the phone from the PC server at the specified IP.
+   * Sends: GET http://{ip}:5000/disconnect
+   * Returns plain text response ("Disconnected.").
+   */
+  static async disconnect(ip: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+
+    try {
+      const response = await fetch(`http://${ip}:5000/disconnect`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'Accept': 'text/plain',
+        },
+      });
+
+      clearTimeout(timeout);
+
+      if (!response.ok) {
+        throw new Error(`HTTP Error Status: ${response.status}`);
+      }
+
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  /**
+   * Kills the PC server completely at the specified IP.
+   * Sends: POST http://{ip}:5000/killserver
+   * Returns plain text response ("Server is shutting down").
+   */
+  static async killServer(ip: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+
+    try {
+      const response = await fetch(`http://${ip}:5000/killserver`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Accept': 'text/plain',
+        },
+      });
+
+      clearTimeout(timeout);
+
+      if (!response.ok) {
+        throw new Error(`HTTP Error Status: ${response.status}`);
+      }
+
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static getScreenshotUrl(ip: string): string {
+    return `http://${ip}:5000/screenshot`;
+  }
+
+  static async moveMouse(ip: string, x: number, y: number): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/movemouse`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/plain' },
+        body: JSON.stringify({ x, y }),
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async clickMouse(ip: string, button: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/clickmouse`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/plain' },
+        body: JSON.stringify({ button }),
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async doubleClick(ip: string, button: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/doubleclick`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/plain' },
+        body: JSON.stringify({ button }),
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async scroll(ip: string, amount: number): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/scroll`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/plain' },
+        body: JSON.stringify({ amount }),
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async typeText(ip: string, text: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/typetext`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/plain' },
+        body: JSON.stringify({ text }),
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async pressKey(ip: string, key: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/presskey`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/plain' },
+        body: JSON.stringify({ key }),
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async getScreenSize(ip: string): Promise<{ width: number; height: number }> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/screensize`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: { 'Accept': 'application/json' },
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async getMacAddress(ip: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${ip}:5000/macaddress`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: { 'Accept': 'text/plain' },
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async wakeup(onlineIp: string, macToWake: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`http://${onlineIp}:5000/wakeup`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/plain' },
+        body: JSON.stringify({ mac: macToWake }),
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+}
+```
+
+== 6 ==
+قائمة أسماء الملفات الموجودة في assets/icons/:
+```
+default.png
+enter_dark.png
+enter_light.png
+hibernate_dark.png
+hibernate_light.png
+lock_dark.png
+lock_light.png
+mute _light.png
+mute_dark.png
+next-button_dark.png
+next-button_light.png
+pause_dark.png
+pause_light.png
+play-buttton_dark.png
+play-buttton_light.png
+poweroff_dark.png
+poweroff_light.png
+prev-button_dark.png
+prev-button_light.png
+restart_dark.png
+restart_light.png
+volume-down_dark.png
+volume-down_light.png
+volumeup_dark.png
+volumeup_light.png
+```
+
+== 7 ==
+محتوى الملف: src/navigation/AppNavigator.tsx
+```tsx
+import React from 'react';
+import { NavigationContainer } from '@react-navigation/native';
+import { createStackNavigator } from '@react-navigation/stack';
+import { TouchableOpacity, Text } from 'react-native';
+import { useTheme } from '../theme';
+import { HomeScreen } from '../screens/HomeScreen';
+import { ControlScreen } from '../screens/ControlScreen'
+import { SettingsScreen } from '../screens/SettingsScreen'
+import { ScreenShareScreen } from '../screens/ScreenShareScreen'
+
+export type RootStackParamList = {
+  Home: undefined;
+  Control: undefined;
+  Settings: undefined;
+  ScreenShare: { ip: string, pcName: string };
+};
+
+const Stack = createStackNavigator<RootStackParamList>();
+
+export function AppNavigator() {
+  const { colors, typography } = useTheme();
+
+  return (
+    <NavigationContainer>
+      <Stack.Navigator
+        initialRouteName="Home"
+        screenOptions={{
+          headerStyle: {
+            backgroundColor: colors.surface,
+            elevation: 0,
+            shadowOpacity: 0,
+            borderBottomWidth: 1,
+            borderBottomColor: colors.border,
+          },
+          headerTintColor: colors.text,
+          headerTitleStyle: {
+            fontSize: typography.h3.fontSize,
+            fontWeight: typography.h3.fontWeight,
+            color: colors.text,
+          },
+          cardStyle: {
+            backgroundColor: colors.background,
+          },
+        }}
+      >
+        <Stack.Screen
+          name="Home"
+          component={HomeScreen}
+          options={({ navigation }) => ({
+            title: 'Available PCs',
+            headerRight: () => (
+              <TouchableOpacity
+                onPress={() => navigation.navigate('Settings')}
+                style={{ marginRight: 16 }}
+                activeOpacity={0.7}
+              >
+                <Text style={{ color: colors.apps, fontSize: typography.button.fontSize, fontWeight: typography.button.fontWeight }}>
+                  Settings
+                </Text>
+              </TouchableOpacity>
+            ),
+          })}
+        />
+        <Stack.Screen
+          name="Control"
+          component={ControlScreen}
+          options={({ route }) => ({
+            title: 'PC Control',
+          })}
+        />
+        <Stack.Screen
+          name="Settings"
+          component={SettingsScreen}
+          options={{
+            title: 'Settings',
+          }}
+        />
+        <Stack.Screen
+          name="ScreenShare"
+          component={ScreenShareScreen}
+          options={{
+            title: 'Screen Share',
+          }}
+        />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+export default AppNavigator;
+```
+
+== 8 ==
+أي مكون خاص بعرض Alert أو Modal حالياً (غير Alert.alert من React Native):
+لا يوجد. (يتم استخدام `Alert.alert` مباشرة من `react-native`).
+
+== 9 ==
+أماكن استدعاء `Alert.alert` في المشروع وسياقها:
+
+- في الملف: `src/utils/toast.ts`
+رقم السطر: 10
+السياق:
+```tsx
+export function showToast(message: string) {
+  if (Platform.OS === 'android') {
+    ToastAndroid.show(message, ToastAndroid.SHORT);
+  } else {
+    Alert.alert('PC Server', message, [{ text: 'OK' }], { cancelable: true });
+  }
+}
+```
+
+- في الملف: `src/screens/HomeScreen.tsx`
+رقم السطر: 36
+السياق (داخل الدالة `handleWakePC`):
+```tsx
+  const handleWakePC = async (offlinePC: typeof discoveredPCs[0]) => {
+    if (!offlinePC.mac) {
+      Alert.alert('Error', 'No MAC address saved for this PC. Cannot wake it up.');
+      return;
+    }
+```
+
+- في الملف: `src/screens/HomeScreen.tsx`
+رقم السطر: 42
+السياق (داخل الدالة `handleWakePC` للتحقق من الأجهزة المتصلة):
+```tsx
+    const onlinePC = discoveredPCs.find((pc) => pc.isOnline);
+    if (!onlinePC) {
+      Alert.alert(
+        '⚠️ No Online PC',
+        'At least one PC must be online to send a Wake signal.',
+        [{ text: 'OK', style: 'default' }]
+      );
+      return;
+    }
+```
+
+- في الملف: `src/screens/HomeScreen.tsx`
+رقم السطر: 94
+السياق (داخل الدالة `handleKillAllServers`):
+```tsx
+  const handleKillAllServers = () => {
+    const count = discoveredPCs.length;
+    if (count === 0) {
+      showToast('No discovered servers to kill');
+      return;
+    }
+
+    Alert.alert(
+      'Kill All Servers',
+      `This will stop the Java server on all ${count} discovered PC(s). Are you sure?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Kill All',
+          style: 'destructive',
+          onPress: async () => {
+             // ... Kill server logic
+```
+
+== 10 ==
+قائمة التطبيقات والأوامر المتعلقة بها:
+
+محتوى الملف: `src/utils/constants.ts` والذي يحتوي على الثوابت والأوامر المدعومة:
+```ts
+export const DEFAULT_PORT = 5000;
+export const API_TIMEOUT = 3000;
+export const AUTO_RETRY_INTERVAL = 5000;
+export const DEFAULT_DEVICE_NAME = 'My Phone';
+
+// Storage keys
+export const STORAGE_KEY_DEVICE_NAME = 'pccontroller_device_name';
+export const STORAGE_KEY_THEME_MODE = 'pccontroller_theme_mode';
+export const SECURE_KEY_DEVICE_UUID = 'pccontroller_device_uuid';
+
+// Available Command Identifiers
+export const COMMANDS = {
+  // Power commands
+  POWER_OFF: 'poweroff',
+  RESTART: 'restart',
+  HIBERNATE: 'hibernate',
+  LOCK: 'lock',
+
+  // Apps commands
+  NOTEPAD: 'notepad',
+  NOTEPAD_PP: 'notepadpp',
+  CALCULATOR: 'calculator',
+
+  // Volume commands
+  VOLUME_UP: 'volumeup',
+  VOLUME_DOWN: 'volumedown',
+  MUTE: 'mute',
+
+  // Media commands
+  PLAY_PAUSE: 'playpause',
+  NEXT: 'next',
+  PREVIOUS: 'previous',
+
+  // Server command
+  STOP_SERVER: 'stopserver',
+
+  // Navigation commands
+  ARROW_UP: 'arrowup',
+  ARROW_DOWN: 'arrowdown',
+  ARROW_LEFT: 'arrowleft',
+  ARROW_RIGHT: 'arrowright',
+  ENTER: 'enter',
+  ESCAPE: 'escape',
+  SPACE: 'space',
+} as const;
+
+export type CommandType = typeof COMMANDS[keyof typeof COMMANDS];
+```
+
+وكذلك القسم المباشر المتعلق بعرض هذه التطبيقات من ملف `src/screens/ControlScreen.tsx`:
+```tsx
+        {/* Apps Section */}
+        <View style={[styles.section, { marginBottom: spacing.md }]}>
+          <SectionHeader title="Apps" />
+          <View style={styles.row}>
+            <CommandButton
+              title="Notepad"
+              onPress={() => executeCommand(COMMANDS.NOTEPAD)}
+              backgroundColor={colors.apps}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+            <CommandButton
+              title="Notepad++"
+              onPress={() => executeCommand(COMMANDS.NOTEPAD_PP)}
+              backgroundColor={colors.apps}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+            <CommandButton
+              title="Calculator"
+              onPress={() => executeCommand(COMMANDS.CALCULATOR)}
+              backgroundColor={colors.apps}
+              textColor="#FFFFFF"
+              disabled={isLoading || !isConnected}
+              style={styles.gridButton}
+            />
+          </View>
+        </View>
+```
