@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, Text, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, PanResponder } from 'react-native';
+import { View, StyleSheet, Text, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, PanResponder, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import Slider from '@react-native-community/slider';
@@ -9,6 +9,7 @@ import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import WebView from 'react-native-webview/lib/WebView';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import { Feather } from '@expo/vector-icons';
 
 type Props = StackScreenProps<RootStackParamList, 'ScreenShare'>;
 
@@ -42,7 +43,15 @@ export function ScreenShareScreen({ route, navigation }: Props) {
   const singleTapTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modeRef = useRef(mode);
 
+  const pcScreenSizeRef = useRef(pcScreenSize);
+  const viewportSizeRef = useRef({ width: 0, height: 0 });
+  const cursorAnim = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+
   const inputRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    pcScreenSizeRef.current = pcScreenSize;
+  }, [pcScreenSize]);
 
   useEffect(() => {
     modeRef.current = mode;
@@ -159,9 +168,36 @@ export function ScreenShareScreen({ route, navigation }: Props) {
         prevDelta.current = { x: dx, y: dy };
 
         virtualMousePos.current = {
-          x: clamp(virtualMousePos.current.x + deltaX * TOUCHPAD_SENSITIVITY, 0, pcScreenSize.width),
-          y: clamp(virtualMousePos.current.y + deltaY * TOUCHPAD_SENSITIVITY, 0, pcScreenSize.height),
+          x: clamp(virtualMousePos.current.x + deltaX * TOUCHPAD_SENSITIVITY, 0, pcScreenSizeRef.current.width),
+          y: clamp(virtualMousePos.current.y + deltaY * TOUCHPAD_SENSITIVITY, 0, pcScreenSizeRef.current.height),
         };
+
+        const pcSize = pcScreenSizeRef.current;
+        const viewSize = viewportSizeRef.current;
+
+        if (pcSize.width > 0 && pcSize.height > 0 && viewSize.width > 0 && viewSize.height > 0) {
+          const pcRatio = pcSize.width / pcSize.height;
+          const viewRatio = viewSize.width / viewSize.height;
+
+          let drawnWidth = viewSize.width;
+          let drawnHeight = viewSize.height;
+          let offsetX = 0;
+          let offsetY = 0;
+
+          if (pcRatio > viewRatio) {
+            drawnWidth = viewSize.width;
+            drawnHeight = viewSize.width / pcRatio;
+            offsetY = (viewSize.height - drawnHeight) / 2;
+          } else {
+            drawnHeight = viewSize.height;
+            drawnWidth = viewSize.height * pcRatio;
+            offsetX = (viewSize.width - drawnWidth) / 2;
+          }
+
+          const phoneX = offsetX + (virtualMousePos.current.x / pcSize.width) * drawnWidth;
+          const phoneY = offsetY + (virtualMousePos.current.y / pcSize.height) * drawnHeight;
+          cursorAnim.setValue({ x: phoneX, y: phoneY });
+        }
 
         const now = Date.now();
         if (now - lastMoveTime.current > 30) {
@@ -230,7 +266,13 @@ export function ScreenShareScreen({ route, navigation }: Props) {
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.content}>
         <View style={styles.viewModeContainer}>
-          <View style={styles.streamViewport}>
+          <View 
+            style={styles.streamViewport}
+            onLayout={(e) => {
+              viewportSizeRef.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height };
+              cursorAnim.setValue({ x: e.nativeEvent.layout.width / 2, y: e.nativeEvent.layout.height / 2 });
+            }}
+          >
             <WebView
               source={{ uri: streamUrl }}
               style={{ flex: 1, backgroundColor: colors.background }}
@@ -243,6 +285,30 @@ export function ScreenShareScreen({ route, navigation }: Props) {
               allowsInlineMediaPlayback={true}
               javaScriptEnabled={false}
             />
+            <Animated.View
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                transform: [
+                  { translateX: cursorAnim.x },
+                  { translateY: cursorAnim.y }
+                ],
+                pointerEvents: 'none',
+                zIndex: 100,
+              }}
+            >
+              <Feather 
+                name="mouse-pointer" 
+                size={15} 
+                color="white" 
+                style={{
+                  textShadowColor: 'black',
+                  textShadowOffset: { width: 1, height: 1 },
+                  textShadowRadius: 2,
+                }} 
+              />
+            </Animated.View>
           </View>
 
           {mode === 'view' ? (

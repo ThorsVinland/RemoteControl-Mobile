@@ -11,14 +11,9 @@ export function AboutScreen() {
 
   const handleContactDeveloper = async () => {
     try {
-      const supported = await Linking.canOpenURL('mailto:medadnane18@gmail.com?subject=PC%20Controller%20Support');
-      if (supported) {
-        await Linking.openURL('mailto:medadnane18@gmail.com?subject=PC%20Controller%20Support');
-      } else {
-        Alert.alert('Error', 'No email client available on this device.');
-      }
+      await Linking.openURL('mailto:medadnane18@gmail.com?subject=PC%20Controller%20Support');
     } catch (error) {
-      Alert.alert('Error', 'Failed to open email client.');
+      Alert.alert('Error', 'No email client available on this device.');
     }
   };
 

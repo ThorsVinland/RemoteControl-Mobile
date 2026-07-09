@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, ScrollView, Platform, TouchableOpacity, Switch } from 'react-native';
+import { View, Text, StyleSheet, TextInput, ScrollView, Platform, TouchableOpacity, Switch, Linking, ToastAndroid, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useStore } from '../store';
@@ -8,6 +8,11 @@ import { CommandButton } from '../components/CommandButton';
 import { showToast } from '../utils/toast';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
+
+import * as Clipboard from 'expo-clipboard';
+import QRCode from 'react-native-qrcode-svg';
+
+const DESKTOP_DOWNLOAD_URL = 'https://github.com/ThorsVinland/RemoteControl-PC/releases/latest';
 
 type SettingsScreenNavigationProp = StackNavigationProp<RootStackParamList, 'Settings'>;
 
@@ -274,6 +279,72 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
               ios_backgroundColor={colors.border}
             />
           </View>
+        </View>
+
+        {/* Desktop Application Section */}
+        <View
+          style={[
+            styles.sectionCard,
+            {
+              backgroundColor: colors.cardBackground,
+              borderColor: colors.cardBorder,
+              padding: spacing.md,
+              marginBottom: spacing.md,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.sectionTitle,
+              {
+                fontSize: typography.h3.fontSize,
+                fontWeight: typography.h3.fontWeight,
+                color: colors.text,
+                marginBottom: spacing.md,
+              },
+            ]}
+          >
+            Desktop Application
+          </Text>
+
+          <View style={{ alignItems: 'center', marginBottom: spacing.md }}>
+            <QRCode
+              value={DESKTOP_DOWNLOAD_URL}
+              size={150}
+              color={colors.text}
+              backgroundColor={colors.cardBackground}
+            />
+          </View>
+
+          <TouchableOpacity
+            onPress={async () => {
+              await Clipboard.setStringAsync(DESKTOP_DOWNLOAD_URL);
+              if (Platform.OS === 'android') {
+                ToastAndroid.show('Download link copied to clipboard', ToastAndroid.SHORT);
+              } else {
+                Alert.alert('Success', 'Download link copied to clipboard');
+              }
+            }}
+            style={{
+              backgroundColor: colors.inputBackground,
+              borderColor: colors.inputBorder,
+              borderWidth: 1,
+              padding: spacing.sm,
+              borderRadius: 8,
+              marginBottom: spacing.md,
+            }}
+          >
+            <Text
+              style={{
+                fontSize: typography.bodySmall.fontSize,
+                color: colors.textSecondary,
+                textAlign: 'center',
+              }}
+            >
+              {DESKTOP_DOWNLOAD_URL}
+            </Text>
+          </TouchableOpacity>
+
         </View>
 
         {/* Wireless Debugging Info Section */}

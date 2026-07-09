@@ -24,7 +24,10 @@ export function usePCScanner() {
   const startScan = useCallback(async () => {
     scanCancelledRef.current = false;
     setIsScanning(true);
-    clearDiscoveredPCs();
+    const currentPCs = useStore.getState().discoveredPCs;
+    useStore.getState().setDiscoveredPCs(
+      currentPCs.map((pc) => ({ ...pc, isOnline: false }))
+    );
 
     try {
       // 1. Request location permission for WiFi info access on Android

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useCallback } from 'react';
 import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '../store';
@@ -12,6 +12,7 @@ import { ApiService } from '../services/ApiService';
 import { showToast } from '../utils/toast';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
+import { useFocusEffect } from '@react-navigation/native';
 
 type HomeScreenNavigationProp = StackNavigationProp<RootStackParamList, 'Home'>;
 
@@ -32,6 +33,15 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   useEffect(() => {
     loadSavedPCs();
   }, [loadSavedPCs]);
+
+  useFocusEffect(
+    useCallback(() => {
+      // Trigger scan when returning to Home Screen
+      if (!useStore.getState().isScanning) {
+        startScan();
+      }
+    }, [startScan])
+  );
 
   const handleWakePC = async (offlinePC: typeof discoveredPCs[0]) => {
     if (!offlinePC.mac) {

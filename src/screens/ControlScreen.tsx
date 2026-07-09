@@ -50,6 +50,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
   const prevDelta = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const virtualMousePos = useRef({ x: 960, y: 540 });
   const singleTapTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isDisconnecting = useRef(false);
 
   // Helper colors not in the main theme
   const accentDim = isDark ? 'rgba(47,217,196,0.14)' : 'rgba(18,168,147,0.14)';
@@ -67,6 +68,34 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
       }
     };
   }, []);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
+      if (isDisconnecting.current || !connectedPC) {
+        return;
+      }
+      e.preventDefault();
+
+      showAlert('Disconnect', 'Are you sure you want to disconnect from this PC?', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Disconnect',
+          style: 'destructive',
+          onPress: async () => {
+            isDisconnecting.current = true;
+            try {
+              await ApiService.disconnect(connectedPC.ip);
+            } catch (error) {}
+            const name = connectedPC.name;
+            setConnectedPC(null);
+            showToast(`Disconnected from ${name}`);
+            navigation.dispatch(e.data.action);
+          },
+        },
+      ]);
+    });
+    return unsubscribe;
+  }, [navigation, connectedPC, showAlert, setConnectedPC]);
 
   useEffect(() => {
     loadSavedApps();
@@ -264,27 +293,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
   const handleDisconnect = async () => {
     if (!connectedPC) return;
-    const pcName = connectedPC.name;
-    const pcIp = connectedPC.ip;
-
-    showAlert('Disconnect', 'Are you sure you want to disconnect from this PC?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Disconnect',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await ApiService.disconnect(pcIp);
-          } catch (error) {
-            console.warn('Network disconnect endpoint failed:', error);
-          } finally {
-            setConnectedPC(null);
-            showToast(`Disconnected from ${pcName}`);
-            navigation.navigate('Home');
-          }
-        },
-      },
-    ]);
+    navigation.goBack();
   };
 
   if (!connectedPC) {
