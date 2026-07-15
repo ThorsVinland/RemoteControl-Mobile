@@ -4,13 +4,16 @@ import { typography } from './typography';
 import { spacing } from './spacing';
 import { shadows } from './shadows';
 import { useStore } from '../store';
+import { getPresetById } from './presets';
 
 export function useTheme() {
   const mode = useStore((state) => state.mode);
+  const activePresetId = useStore((state) => state.activePresetId);
   const systemColorScheme = useColorScheme();
 
   const isDark = mode === 'system' ? systemColorScheme === 'dark' : mode === 'dark';
-  const resolvedColors = isDark ? colors.dark : colors.light;
+  const preset = getPresetById(activePresetId);
+  const resolvedColors = isDark ? preset.colors.dark : preset.colors.light;
 
   return {
     colors: resolvedColors,

@@ -4,9 +4,11 @@ import { Appearance } from 'react-native';
 export interface ThemeSlice {
   mode: 'dark' | 'light' | 'system';
   isDark: boolean;
+  activePresetId: string;
   setMode: (mode: 'dark' | 'light' | 'system') => void;
   toggleTheme: () => void;
   updateSystemTheme: () => void;
+  setPresetId: (id: string) => void;
 }
 
 const resolveIsDark = (mode: 'dark' | 'light' | 'system'): boolean => {
@@ -27,10 +29,12 @@ export const createThemeSlice: StateCreator<ThemeSlice, [], [], ThemeSlice> = (s
   return {
     mode: 'system',
     isDark: resolveIsDark('system'),
+    activePresetId: 'original',
     setMode: (mode) => {
       const isDark = resolveIsDark(mode);
       set({ mode, isDark });
     },
+    setPresetId: (id) => set({ activePresetId: id }),
     toggleTheme: () => {
       const currentMode = get().mode;
       let newMode: 'dark' | 'light' | 'system';

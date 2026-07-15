@@ -8,11 +8,13 @@ import { ControlScreen } from '../screens/ControlScreen'
 import { SettingsScreen } from '../screens/SettingsScreen'
 import { ScreenShareScreen } from '../screens/ScreenShareScreen'
 import { AboutScreen } from '../screens/AboutScreen';
+import { ThemeScreen } from '../screens/ThemeScreen';
 
 export type RootStackParamList = {
   Home: undefined;
   Control: undefined;
   Settings: undefined;
+  Theme: undefined;
   ScreenShare: { ip: string, pcName: string };
   About: undefined;
 };
@@ -24,7 +26,7 @@ import { useCustomAlert } from '../hooks/useCustomAlert';
 
 function GlobalAlert() {
   const alertState = useCustomAlert();
-  return <CustomAlert {...alertState} />;
+  return <CustomAlert {...alertState} onRequestClose={alertState.hideAlert} />;
 }
 
 export function AppNavigator() {
@@ -97,6 +99,13 @@ export function AppNavigator() {
           component={AboutScreen}
           options={{
             title: 'About',
+          }}
+        />
+        <Stack.Screen
+          name="Theme"
+          component={ThemeScreen}
+          options={{
+            title: 'Theme',
           }}
         />
       </Stack.Navigator>

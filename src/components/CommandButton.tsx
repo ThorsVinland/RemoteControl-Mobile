@@ -13,6 +13,8 @@ interface CommandButtonProps {
   style?: ViewStyle;
   iconName?: IconName;
   icon?: React.ComponentProps<typeof Feather>['name']; // Feather icon name
+  buttonHeight?: number;
+  buttonFontSize?: number;
 }
 
 export function CommandButton({
@@ -24,6 +26,8 @@ export function CommandButton({
   style,
   iconName,
   icon,
+  buttonHeight,
+  buttonFontSize,
 }: CommandButtonProps) {
   const { colors, typography, spacing, shadows, isDark } = useTheme();
 
@@ -36,23 +40,25 @@ export function CommandButton({
       {icon && (
         <Feather
           name={icon}
-          size={18}
+          size={buttonFontSize || 18}
           color={finalTextColor}
-          style={{ marginRight: spacing.sm }}
+          style={title ? { marginRight: spacing.sm } : undefined}
         />
       )}
-      <Text
-        style={[
-          styles.text,
-          {
-            fontSize: typography.button.fontSize,
-            fontWeight: typography.button.fontWeight,
-            color: finalTextColor,
-          },
-        ]}
-      >
-        {title}
-      </Text>
+      {title ? (
+        <Text
+          style={[
+            styles.text,
+            {
+              fontSize: buttonFontSize || typography.button.fontSize,
+              fontWeight: typography.button.fontWeight,
+              color: finalTextColor,
+            },
+          ]}
+        >
+          {title}
+        </Text>
+      ) : null}
     </View>
   );
 
@@ -77,6 +83,7 @@ export function CommandButton({
           backgroundColor: disabled ? colors.textDisabled : backgroundColor,
           paddingVertical: spacing.md,
           paddingHorizontal: spacing.md,
+          ...(buttonHeight ? { height: buttonHeight } : {}),
         },
         shadowStyle,
         style,

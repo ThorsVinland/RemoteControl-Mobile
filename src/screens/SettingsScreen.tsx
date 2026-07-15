@@ -11,6 +11,7 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 
 import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
+import { THEME_PRESETS } from '../theme/presets';
 
 const DESKTOP_DOWNLOAD_URL = 'https://github.com/ThorsVinland/RemoteControl-PC/releases/latest';
 
@@ -27,8 +28,11 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   const setDeviceName = useStore((state) => state.setDeviceName);
   const mode = useStore((state) => state.mode);
   const setMode = useStore((state) => state.setMode);
+  const activePresetId = useStore((state) => state.activePresetId);
   const soundsEnabled = useStore((state) => state.soundsEnabled);
   const setSoundsEnabled = useStore((state) => state.setSoundsEnabled);
+  const clipboardSyncEnabled = useStore((state) => state.clipboardSyncEnabled);
+  const setClipboardSyncEnabled = useStore((state) => state.setClipboardSyncEnabled);
 
   const [inputName, setInputName] = useState(deviceName);
 
@@ -218,6 +222,32 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           >
             Appearance
           </Text>
+
+          <TouchableOpacity
+            style={[
+              styles.settingRow,
+              {
+                paddingVertical: spacing.md,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border,
+                marginBottom: spacing.md,
+              }
+            ]}
+            onPress={() => navigation.navigate('Theme')}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: typography.body.fontSize, color: colors.text }}>
+                Theme
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={{ fontSize: typography.body.fontSize, color: colors.textSecondary, marginRight: spacing.sm }}>
+                {THEME_PRESETS.find(p => p.id === activePresetId)?.name || 'Theme'}
+              </Text>
+              <Feather name="chevron-right" size={20} color={colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+
           <View style={[styles.themeToggleGroup, { borderColor: colors.border }]}>
             {renderThemeButton('dark', 'Dark')}
             {renderThemeButton('light', 'Light')}
@@ -280,6 +310,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             />
           </View>
         </View>
+
 
         {/* Desktop Application Section */}
         <View
@@ -441,6 +472,10 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  settingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   sectionCard: {
     borderRadius: 12, // Card border radius rule

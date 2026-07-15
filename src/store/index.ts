@@ -19,6 +19,7 @@ export const useStore = create<AppStoreState>()(
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         mode: state.mode,
+        activePresetId: state.activePresetId,
       }),
     }
   )

@@ -28,8 +28,8 @@ export function CustomAlert({ visible, title, message, buttons, onRequestClose }
       visible={visible}
       onRequestClose={onRequestClose}
     >
-      <View style={styles.overlay}>
-        <View
+      <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onRequestClose}>
+        <TouchableOpacity activeOpacity={1}
           style={[
             styles.alertBox,
             {
@@ -68,8 +68,8 @@ export function CustomAlert({ visible, title, message, buttons, onRequestClose }
               );
             })}
           </View>
-        </View>
-      </View>
+        </TouchableOpacity>
+      </TouchableOpacity>
     </Modal>
   );
 }

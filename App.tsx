@@ -4,6 +4,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useStore } from './src/store';
 import AppNavigator from './src/navigation/AppNavigator';
+import { NotificationService } from './src/services/NotificationService';
+
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 export default function App() {
   const initializeDevice = useStore((state) => state.initializeDevice);
@@ -14,6 +17,7 @@ export default function App() {
   useEffect(() => {
     async function init() {
       try {
+        NotificationService.setup().catch(() => {});
         await initializeDevice();
       } catch (err) {
         console.error('Failed to initialize app state on load:', err);
@@ -28,17 +32,21 @@ export default function App() {
 
   if (isInitializing || !uuid) {
     return (
-      <View style={[styles.loadingContainer, { backgroundColor: '#121212' }]}>
-        <ActivityIndicator size="large" color="#1565C0" />
-      </View>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <View style={[styles.loadingContainer, { backgroundColor: '#121212' }]}>
+          <ActivityIndicator size="large" color="#1565C0" />
+        </View>
+      </GestureHandlerRootView>
     );
   }
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      <AppNavigator />
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <AppNavigator />
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 

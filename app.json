@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/pc_controller.png",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": false,
+    "newArchEnabled": true,
     "splash": {
       "image": "./assets/pc_controller.png",
       "resizeMode": "contain",
@@ -53,7 +53,8 @@
           }
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-audio"
     ],
     "extra": {
       "eas": {

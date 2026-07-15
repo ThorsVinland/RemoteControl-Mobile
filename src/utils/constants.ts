@@ -46,6 +46,7 @@ export const COMMANDS = {
   ENTER: 'enter',
   ESCAPE: 'escape',
   SPACE: 'space',
+  CTRL: 'ctrl',
 } as const;
 
 export type CommandType = typeof COMMANDS[keyof typeof COMMANDS];

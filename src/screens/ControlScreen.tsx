@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Text, PanResponder, Image } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Text, PanResponder, Image, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -8,6 +8,8 @@ import { useTheme } from '../theme';
 import { useAutoRetry } from '../hooks/useAutoRetry';
 import { useCommand } from '../hooks/useCommand';
 import { useCustomAlert } from '../hooks/useCustomAlert';
+import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
 import { showToast } from '../utils/toast';
 import { AppsModal, AppItem } from '../components/AppsModal';
 import { ShortcutModal, ShortcutItem } from '../components/ShortcutModal';
@@ -15,6 +17,8 @@ import { COMMANDS, STORAGE_KEY_SAVED_APPS, STORAGE_KEY_SHORTCUTS } from '../util
 import { ApiService } from '../services/ApiService';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
+import { ClipboardSyncService } from '../services/ClipboardSyncService';
+import { NotificationService } from '../services/NotificationService';
 
 type ControlScreenNavigationProp = StackNavigationProp<RootStackParamList, 'Control'>;
 
@@ -34,9 +38,10 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
   const setConnectedPC = useStore((state) => state.setConnectedPC);
   const { isConnected, isChecking, checkConnection } = useAutoRetry();
   const { executeCommand, isLoading } = useCommand();
+  const clipboardSyncEnabled = useStore((state) => state.clipboardSyncEnabled);
 
   const [activeTab, setActiveTab] = useState<'nav' | 'apps'>('nav');
-  const [isCtrlActive, setIsCtrlActive] = useState(false);
+
   const [isAppsModalVisible, setAppsModalVisible] = useState(false);
   const [savedApps, setSavedApps] = useState<AppItem[]>([]);
   const [isShortcutModalVisible, setShortcutModalVisible] = useState(false);
@@ -51,6 +56,24 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
   const virtualMousePos = useRef({ x: 960, y: 540 });
   const singleTapTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isDisconnecting = useRef(false);
+  const failedPings = useRef(0);
+
+  useEffect(() => {
+    if (!connectedPC) return;
+    if (!isConnected && !isChecking) {
+      failedPings.current += 1;
+      if (failedPings.current >= 3) {
+        isDisconnecting.current = true;
+        const name = connectedPC.name;
+        showToast(`Lost connection to ${name}`);
+        setConnectedPC(null);
+        // NotificationService.dismiss().catch(() => {});
+        navigation.navigate('Home');
+      }
+    } else if (isConnected) {
+      failedPings.current = 0;
+    }
+  }, [isConnected, isChecking, connectedPC, navigation, setConnectedPC]);
 
   // Helper colors not in the main theme
   const accentDim = isDark ? 'rgba(47,217,196,0.14)' : 'rgba(18,168,147,0.14)';
@@ -68,6 +91,11 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
       }
     };
   }, []);
+
+  useEffect(() => {
+    // Clipboard manual push/pull replaces auto-sync
+    // No need to startSync/stopSync anymore
+  }, [connectedPC, clipboardSyncEnabled]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove', (e) => {
@@ -291,9 +319,26 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
     }
   }, [connectedPC, navigation, colors, accentText]);
 
-  const handleDisconnect = async () => {
+  const handleDisconnect = () => {
     if (!connectedPC) return;
-    navigation.goBack();
+    showAlert('Disconnect', 'Are you sure you want to disconnect from this PC?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Disconnect',
+        style: 'destructive',
+        onPress: async () => {
+          isDisconnecting.current = true;
+          try {
+            await ApiService.disconnect(connectedPC.ip);
+          } catch (error) {}
+          const name = connectedPC.name;
+          showToast(`Disconnected from ${name}`);
+          setConnectedPC(null);
+          // NotificationService.dismiss().catch(() => {});
+          navigation.navigate('Home');
+        },
+      },
+    ]);
   };
 
   if (!connectedPC) {
@@ -319,16 +364,18 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
     onPress,
     active,
     filled,
+    size = 24,
   }: {
     icon: FeatherName;
     onPress: () => void;
     active?: boolean;
     filled?: boolean;
+    size?: number;
   }) => (
     <TouchableOpacity onPress={onPress} disabled={isLoading || !isConnected} activeOpacity={0.6} style={styles.iconTrackBtn}>
       <Feather
         name={icon}
-        size={17}
+        size={size}
         color={active ? colors.success : colors.textSecondary}
         style={filled ? { opacity: 1 } : undefined}
       />
@@ -357,14 +404,14 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
             onPress={() => setActiveTab('nav')}
             activeOpacity={0.8}
           >
-            <Text style={[styles.tabText, activeTab === 'nav' && { color: colors.success }, { color: colors.textSecondary }]}>Navigate</Text>
+            <Text style={[styles.tabText, { color: activeTab === 'nav' ? colors.success : colors.textSecondary }]}>Navigate</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.tab, activeTab === 'apps' && { backgroundColor: accentDim }]}
             onPress={() => setActiveTab('apps')}
             activeOpacity={0.8}
           >
-            <Text style={[styles.tabText, activeTab === 'apps' && { color: colors.success }, { color: colors.textSecondary }]}>Apps</Text>
+            <Text style={[styles.tabText, { color: activeTab === 'apps' ? colors.success : colors.textSecondary }]}>Apps</Text>
           </TouchableOpacity>
         </View>
 
@@ -416,11 +463,11 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
               <View style={styles.keyRow}>
                 <TouchableOpacity
-                  style={[styles.keyBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }, isCtrlActive && { backgroundColor: accentDim, borderColor: colors.success }]}
-                  onPress={() => setIsCtrlActive(!isCtrlActive)}
+                  style={[styles.keyBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]}
+                  onPress={() => executeCommand(COMMANDS.CTRL)}
                   disabled={isLoading || !isConnected}
                 >
-                  <Text style={[styles.keyBtnText, isCtrlActive && { color: colors.success }, { color: colors.text }]}>Ctrl</Text>
+                  <Text style={[styles.keyBtnText, { color: colors.text }]}>Ctrl</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.keyBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]}
@@ -461,6 +508,85 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           </>
         ) : (
           <>
+            {/* Clipboard Sync Tools */}
+            <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border, paddingBottom: spacing.md }]}>
+              <SectionLabel title="Clipboard Sync" />
+              <View style={styles.powerGrid}>
+                <TouchableOpacity
+                  style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]}
+                  onPress={() => {
+                    if (!connectedPC) return;
+                    showAlert(
+                      'Send to PC',
+                      'What do you want to send?',
+                      [
+                        {
+                          text: 'Text',
+                          onPress: async () => {
+                            try {
+                              const success = await ClipboardSyncService.pushToPc(connectedPC.ip);
+                              showToast(success ? 'Text pushed to PC' : 'No text in clipboard');
+                            } catch (e) {
+                              showToast('Failed to push text');
+                            }
+                          }
+                        },
+                        {
+                          text: 'Image',
+                          onPress: async () => {
+                            try {
+                              const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+                              if (permissionResult.granted === false) {
+                                showToast('Permission to access camera roll is required!');
+                                return;
+                              }
+                              const pickerResult = await ImagePicker.launchImageLibraryAsync({
+                                mediaTypes: ['images'],
+                                base64: true,
+                                quality: 0.5,
+                              });
+                              if (!pickerResult.canceled && pickerResult.assets[0].base64) {
+                                await ApiService.setClipboardImage(connectedPC.ip, pickerResult.assets[0].base64);
+                                showToast('Image sent to PC!');
+                              }
+                            } catch (e) {
+                              showToast('Failed to send image');
+                            }
+                          }
+                        },
+                        {
+                          text: 'Cancel',
+                          style: 'cancel'
+                        }
+                      ]
+                    );
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Feather name="upload" size={17} color={colors.textSecondary} />
+                  <Text style={[styles.powerBtnText, { color: colors.textSecondary }]}>Send to PC</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]}
+                  onPress={async () => {
+                    try {
+                      if (connectedPC) {
+                        const success = await ClipboardSyncService.pullFromPc(connectedPC.ip);
+                        showToast(success ? 'Pulled from PC clipboard' : 'Nothing new on PC');
+                      }
+                    } catch (e) {
+                      showToast('Failed to pull clipboard');
+                    }
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Feather name="download" size={17} color={colors.textSecondary} />
+                  <Text style={[styles.powerBtnText, { color: colors.textSecondary }]}>Pull from PC</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
             {/* Apps + Shortcuts */}
             <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border }]}>
               <View style={styles.tileRow}>
@@ -855,6 +981,7 @@ const styles = StyleSheet.create({
   powerGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: 8,
   },
   powerBtn: {

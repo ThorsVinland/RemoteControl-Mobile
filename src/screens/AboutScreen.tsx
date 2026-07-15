@@ -45,6 +45,7 @@ export function AboutScreen() {
             'Keyboard Input',
             'Media Controls',
             'Quick Actions',
+            'Clipboard Sync (Images & Text)',
             'Local Network Connection'
           ].map((feature, index) => (
             <View key={index} style={[styles.featureItem, { marginTop: index === 0 ? spacing.sm : spacing.xs }]}>

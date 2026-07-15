@@ -352,4 +352,77 @@ export class ApiService {
       throw error;
     }
   }
+  static async setClipboard(ip: string, text: string): Promise<void> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2000);
+    try {
+      const response = await fetch(`http://${ip}:5000/clipboard/set`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'text/plain', 'Accept': 'text/plain' },
+        body: text,
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async setClipboardImage(ip: string, base64Png: string): Promise<void> {
+    const controller = new AbortController();
+    // مهلة أطول من النص لأن الصور أكبر حجماً وتحتاج وقت أطول للإرسال
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(`http://${ip}:5000/clipboard/set-image`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'text/plain', 'Accept': 'text/plain' },
+        body: base64Png, // Sending raw base64 string to avoid JSON parser limits on PC
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async getClipboardImage(ip: string): Promise<string | null> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(`http://${ip}:5000/clipboard/get-image`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: { 'Accept': 'application/json' },
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      const data = await response.json();
+      return data?.image ?? null; // null إذا ما فيه صورة حالياً بحافظة PC
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
+
+  static async getClipboard(ip: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2000);
+    try {
+      const response = await fetch(`http://${ip}:5000/clipboard/get`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: { 'Accept': 'text/plain' },
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      return await response.text();
+    } catch (error) {
+      clearTimeout(timeout);
+      throw error;
+    }
+  }
 }

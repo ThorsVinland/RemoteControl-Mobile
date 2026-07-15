@@ -9,6 +9,7 @@ import { PCCard } from '../components/PCCard';
 import { CommandButton } from '../components/CommandButton';
 import { SoundService } from '../services/SoundService';
 import { ApiService } from '../services/ApiService';
+import { NotificationService } from '../services/NotificationService';
 import { showToast } from '../utils/toast';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
@@ -93,6 +94,11 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     setConnectedPC(pc);
     await SoundService.playConnectedSound();
     showToast(`Connected to ${pc.name}`);
+    
+    // await NotificationService.setup();
+    // await NotificationService.show(pc.name);
+    // NotificationService.setupActionHandler();
+    
     navigation.navigate('Control');
   };
 

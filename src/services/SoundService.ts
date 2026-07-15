@@ -1,8 +1,8 @@
-import { Audio } from 'expo-av';
+import { createAudioPlayer } from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export class SoundService {
-  private static sound: Audio.Sound | null = null;
+  private static player: ReturnType<typeof createAudioPlayer> | null = null;
 
   /**
    * Plays the connection feedback sound asset.
@@ -16,16 +16,10 @@ export class SoundService {
       }
 
       // Unload previous sound if it was loaded
-      if (this.sound) {
-        await this.sound.unloadAsync();
-        this.sound = null;
+      if (!this.player) {
+        this.player = createAudioPlayer(require('../../assets/sounds/Controller.mp3'));
       }
-
-      const { sound: newSound } = await Audio.Sound.createAsync(
-        require('../../assets/sounds/Controller.mp3')
-      );
-      this.sound = newSound;
-      await this.sound.playAsync();
+      this.player.play();
     } catch (error) {
       console.warn('Failed to play sound asset Controller.mp3:', error);
     }
@@ -35,13 +29,13 @@ export class SoundService {
    * Unloads sound to free memory resources.
    */
   static async cleanup(): Promise<void> {
-    if (this.sound) {
+    if (this.player) {
       try {
-        await this.sound.unloadAsync();
+        this.player.remove();
       } catch (error) {
         console.error('Failed to unload sound during cleanup:', error);
       }
-      this.sound = null;
+      this.player = null;
     }
   }
 }
