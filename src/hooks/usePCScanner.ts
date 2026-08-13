@@ -82,7 +82,7 @@ export function usePCScanner() {
         return;
       }
 
-      const batchSize = 20;
+      const batchSize = 50;
 
       for (let i = 0; i < totalIPs; i += batchSize) {
         if (scanCancelledRef.current) break;
@@ -101,7 +101,7 @@ export function usePCScanner() {
               (async () => {
                 if (scanCancelledRef.current) return;
                 try {
-                  const pcName = await ApiService.ping(ip);
+                  const pingRes = await ApiService.ping(ip);
                   if (!scanCancelledRef.current) {
                     let mac: string | undefined = undefined;
                     try {
@@ -109,7 +109,7 @@ export function usePCScanner() {
                     } catch (e) {
                       console.warn('Failed to fetch MAC for', ip);
                     }
-                    addDiscoveredPC({ ip, name: pcName, mac, isOnline: true, lastSeen: new Date().toISOString() });
+                    addDiscoveredPC({ id: pingRes.id, ip, name: pingRes.name, mac, isOnline: true, isBusy: pingRes.isBusy, lastSeen: new Date().toISOString() });
                   }
                 } catch (err) {}
               })()
@@ -121,7 +121,7 @@ export function usePCScanner() {
               (async () => {
                 if (scanCancelledRef.current) return;
                 try {
-                  const pcName = await ApiService.ping(ip);
+                  const pingRes = await ApiService.ping(ip);
                   if (!scanCancelledRef.current) {
                     let mac: string | undefined = undefined;
                     try {
@@ -129,7 +129,7 @@ export function usePCScanner() {
                     } catch (e) {
                       console.warn('Failed to fetch MAC for', ip);
                     }
-                    addDiscoveredPC({ ip, name: pcName, mac, isOnline: true, lastSeen: new Date().toISOString() });
+                    addDiscoveredPC({ id: pingRes.id, ip, name: pingRes.name, mac, isOnline: true, isBusy: pingRes.isBusy, lastSeen: new Date().toISOString() });
                   }
                 } catch (err) {}
               })()
@@ -165,3 +165,4 @@ export function usePCScanner() {
     scanProgress,
   };
 }
+

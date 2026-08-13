@@ -10,13 +10,13 @@ export function useCommand() {
   const setConnectedPC = useStore((state) => state.setConnectedPC);
   const [isLoading, setIsLoading] = useState(false);
 
-  const executeCommand = async (command: string) => {
+  const executeCommand = async (command: string, silent: boolean = false) => {
     if (!connectedPC) {
-      showToast('No PC connected');
+      if (!silent) showToast('No PC connected');
       return;
     }
 
-    setIsLoading(true);
+    if (!silent) setIsLoading(true);
     try {
       await ApiService.sendCommand(connectedPC.ip, command);
 
@@ -27,7 +27,7 @@ export function useCommand() {
     } catch (error: any) {
       console.warn(`Command "${command}" failed:`, error);
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   };
 

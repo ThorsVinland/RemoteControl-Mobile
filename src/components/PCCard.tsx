@@ -1,23 +1,26 @@
 import React from 'react';
 import { TouchableOpacity, Text, StyleSheet, View, Platform } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme';
 
 interface PCCardProps {
   name: string;
   ip: string;
   isOnline?: boolean;
+  isBusy?: boolean;
   onPress: () => void;
   onWake?: () => void;
+  onDelete?: () => void;
 }
 
-export function PCCard({ name, ip, isOnline = true, onPress, onWake }: PCCardProps) {
+export function PCCard({ name, ip, isOnline = true, isBusy = false, onPress, onWake, onDelete }: PCCardProps) {
   const { colors, typography, spacing, shadows } = useTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const shadowStyle = Platform.OS === 'ios' ? shadows.small.ios : shadows.small.android;
 
   return (
     <TouchableOpacity
-      onPress={isOnline ? onPress : undefined}
+      onPress={isOnline && !isBusy ? onPress : undefined}
       style={[
         styles.card,
         {
@@ -25,28 +28,28 @@ export function PCCard({ name, ip, isOnline = true, onPress, onWake }: PCCardPro
           borderColor: colors.cardBorder,
           padding: spacing.md,
           marginVertical: spacing.sm,
-          opacity: isOnline ? 1 : 0.6,
+          opacity: isOnline ? (isBusy ? 0.7 : 1) : 0.6,
         },
         shadowStyle,
       ]}
       activeOpacity={0.7}
-      disabled={!isOnline}
+      disabled={!isOnline || isBusy}
     >
       <View style={[styles.iconContainer, { backgroundColor: colors.surfaceVariant, marginRight: spacing.md }]}>
         <Text style={styles.icon}>🖥️</Text>
       </View>
       <View style={styles.infoContainer}>
         <View style={styles.nameRow}>
-          <View style={[styles.statusDot, { backgroundColor: isOnline ? colors.statusConnected : colors.statusDisconnected }]} />
+          <View style={[styles.statusDot, { backgroundColor: isOnline ? (isBusy ? colors.warning : colors.statusConnected) : colors.statusDisconnected }]} />
           <Text
             style={[styles.name, { fontSize: typography.h3.fontSize, fontWeight: typography.h3.fontWeight, color: colors.text }]}
             numberOfLines={1}
           >
-            {name}
+            {typeof name === 'string' ? name : (name as any)?.name || 'Unknown PC'}
           </Text>
         </View>
         <Text style={[styles.ip, { fontSize: typography.bodySmall.fontSize, color: colors.textSecondary }]}>
-          {ip}
+          {ip} {isBusy ? ' (Connected to another device)' : ''}
         </Text>
       </View>
       {!isOnline && onWake && (
@@ -56,6 +59,11 @@ export function PCCard({ name, ip, isOnline = true, onPress, onWake }: PCCardPro
           activeOpacity={0.8}
         >
           <Text style={styles.wakeButtonText}>⚡ Wake</Text>
+        </TouchableOpacity>
+      )}
+      {onDelete && (
+        <TouchableOpacity style={styles.deleteButton} onPress={onDelete} activeOpacity={0.7}>
+          <Feather name="trash-2" size={20} color={colors.error} />
         </TouchableOpacity>
       )}
     </TouchableOpacity>
@@ -110,6 +118,10 @@ const createStyles = (colors: any) => StyleSheet.create({
     color: 'white',
     fontSize: 12,
     fontWeight: '600',
+  },
+  deleteButton: {
+    padding: 8,
+    marginLeft: 8,
   },
 });
 export default PCCard;

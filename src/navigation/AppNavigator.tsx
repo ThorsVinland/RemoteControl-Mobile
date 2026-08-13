@@ -9,9 +9,11 @@ import { SettingsScreen } from '../screens/SettingsScreen'
 import { ScreenShareScreen } from '../screens/ScreenShareScreen'
 import { AboutScreen } from '../screens/AboutScreen';
 import { ThemeScreen } from '../screens/ThemeScreen';
+import { ScannerScreen } from '../screens/ScannerScreen';
 
 export type RootStackParamList = {
   Home: undefined;
+  Scanner: undefined;
   Control: undefined;
   Settings: undefined;
   Theme: undefined;
@@ -106,6 +108,14 @@ export function AppNavigator() {
           component={ThemeScreen}
           options={{
             title: 'Theme',
+          }}
+        />
+        <Stack.Screen
+          name="Scanner"
+          component={ScannerScreen}
+          options={{
+            title: 'Scan QR Code',
+            headerShown: false, // Custom header inside
           }}
         />
       </Stack.Navigator>

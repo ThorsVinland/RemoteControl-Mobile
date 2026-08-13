@@ -1,10 +1,10 @@
 export class ApiService {
   /**
    * Pings the PC at the specified IP.
-   * Returns the PC Name (extracting from PONG:PC_NAME) on success.
+   * Returns the PC Name, ID, and Busy Status.
    * Throws an error on timeout or connection issue.
    */
-  static async ping(ip: string): Promise<string> {
+  static async ping(ip: string): Promise<{ name: string; id: string; isBusy: boolean }> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3000);
 
@@ -21,7 +21,43 @@ export class ApiService {
       if (!response.ok) throw new Error('Not OK');
       const text = await response.text();
       if (!text.startsWith('PONG:')) throw new Error('Invalid response');
-      return text.replace('PONG:', '').trim();
+      const parts = text.split(':');
+      const name = parts[1] || 'Unknown PC';
+      const id = parts[2] || 'unknown-id';
+      const isBusy = parts[3] === 'BUSY';
+      return { name, id, isBusy };
+    } catch (e) {
+      clearTimeout(timeout);
+      throw e;
+    }
+  }
+
+  static async connect(ip: string, phoneId: string, code?: string): Promise<{ status: string; pcId: string }> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+
+    try {
+      const body = JSON.stringify({ phoneId, code });
+      const response = await fetch(`http://${ip}:5000/connect`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body,
+      });
+
+      clearTimeout(timeout);
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(errorText || 'Connection refused or unauthorized');
+      }
+      const text = await response.text();
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        throw new Error('Invalid JSON response');
+      }
     } catch (e) {
       clearTimeout(timeout);
       throw e;
