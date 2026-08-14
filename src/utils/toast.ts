@@ -1,13 +1,8 @@
-import { ToastAndroid, Platform } from 'react-native';
-import { useAlertStore } from '../hooks/useCustomAlert';
+import { useToastStore } from '../hooks/useCustomToast';
 
 /**
- * Displays a cross-platform toast or alert dialog on the screen.
+ * Displays a custom toast on the screen respecting the theme.
  */
 export function showToast(message: string) {
-  if (Platform.OS === 'android') {
-    ToastAndroid.show(message, ToastAndroid.SHORT);
-  } else {
-    useAlertStore.getState().showAlert('PC Server', message, [{ text: 'OK' }]);
-  }
+  useToastStore.getState().showToast(message);
 }

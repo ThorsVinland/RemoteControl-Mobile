@@ -87,11 +87,11 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
     }
   }, [isConnected, isChecking, connectedPC, navigation, setConnectedPC]);
 
-  // Helper colors not in the main theme
-  const accentDim = isDark ? 'rgba(47,217,196,0.14)' : 'rgba(18,168,147,0.14)';
-  const border = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
-  const borderStrong = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.16)';
-  const accentText = isDark ? '#0b0d12' : '#ffffff';
+  // Helper colors mapped to the main theme
+  const accentDim = `${(colors as any).apps || colors.server}24`; // 14% opacity hex
+  const border = colors.border;
+  const borderStrong = colors.border;
+  const accentText = colors.surface;
   const amberDim = isDark ? 'rgba(245,169,63,0.14)' : 'rgba(201,130,15,0.14)';
   const dangerDim = isDark ? 'rgba(255,107,94,0.14)' : 'rgba(229,73,60,0.14)';
   const dangerBorder = isDark ? 'rgba(255,107,94,0.3)' : 'rgba(229,73,60,0.3)';
@@ -327,12 +327,12 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
         headerRight: () => (
           <TouchableOpacity
             onPress={() => setIsScreenSharing((prev) => !prev)}
-            style={[styles.headerShareBtn, { backgroundColor: isScreenSharing ? '#EF4B5F33' : colors.apps }]}
+            style={[styles.headerShareBtn, { backgroundColor: isScreenSharing ? '#EF4B5F33' : (colors as any).apps || colors.server }]}
             activeOpacity={0.7}
           >
             <Feather name={isScreenSharing ? "x-square" : "monitor"} size={14} color={isScreenSharing ? '#EF4B5F' : '#FFF'} />
             <Text style={[styles.headerShareText, { color: isScreenSharing ? '#EF4B5F' : '#FFF' }]}>
-              {isScreenSharing ? 'Stop Share' : 'Share Share'}
+              {isScreenSharing ? 'Stop Share' : 'Share Screen'}
             </Text>
           </TouchableOpacity>
         ),
@@ -359,6 +359,27 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           setConnectedPC(null);
           // NotificationService.dismiss().catch(() => {});
           navigation.navigate('Home');
+        },
+      },
+    ]);
+  };
+
+  const handleKillServer = () => {
+    if (!connectedPC) return;
+    showAlert('Stop Server', 'Are you sure you want to stop the server on this PC?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Stop Server',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await ApiService.killServer(connectedPC.ip);
+            showToast('Server stopped');
+            setConnectedPC(null);
+          } catch (e) {
+            console.warn('Failed to stop server:', e);
+            showToast('Failed to stop server');
+          }
         },
       },
     ]);
@@ -646,10 +667,17 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
         {/* Disconnect + Power */}
         <View style={styles.appsPowerGrid}>
-          <TouchableOpacity style={[styles.disconnectBtn, { backgroundColor: dangerDim, borderColor: dangerBorder }]} onPress={handleDisconnect} disabled={isLoading} activeOpacity={0.8}>
-            <Feather name="power" size={17} color={colors.error} />
-            <Text style={[styles.disconnectText, { color: colors.error }]}>Disconnect</Text>
-          </TouchableOpacity>
+          <View style={{ flex: 1.1, gap: 8 }}>
+            <TouchableOpacity style={[styles.disconnectBtn, { flex: 1, backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={handleDisconnect} disabled={isLoading} activeOpacity={0.8}>
+              <Feather name="power" size={17} color={colors.textSecondary} />
+              <Text style={[styles.disconnectText, { color: colors.textSecondary }]}>Disconnect</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={[styles.disconnectBtn, { flex: 1, backgroundColor: dangerDim, borderColor: dangerBorder }]} onPress={handleKillServer} disabled={isLoading} activeOpacity={0.8}>
+              <Feather name="stop-circle" size={17} color={colors.error} />
+              <Text style={[styles.disconnectText, { color: colors.error }]}>Kill Server</Text>
+            </TouchableOpacity>
+          </View>
 
           <View style={[styles.panel, styles.powerPanel, { backgroundColor: colors.surface, borderColor: border }]}>
             <SectionLabel title="Power" />
@@ -680,9 +708,9 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
       <TouchableOpacity 
         style={{
           position: 'absolute',
-          bottom: spacing.md,
+          bottom: spacing.md + 26, // Moved up to avoid system nav bar
           right: spacing.md,
-          backgroundColor: colors.server,
+          backgroundColor: (colors as any).apps || colors.server, // Uses theme primary color
           width: 56,
           height: 56,
           borderRadius: 28,
@@ -697,7 +725,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
         onPress={() => setKeyboardVisible(true)}
         activeOpacity={0.9}
       >
-        <Text style={{ fontSize: 24, textAlign: 'center' }}>⌨️</Text>
+        <Feather name="command" size={24} color={colors.surface} />
       </TouchableOpacity>
 
             <AppsModal

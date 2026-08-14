@@ -24,11 +24,13 @@ const KEYBOARD_ROWS = [
 export function PCKeyboardModal({ visible, onClose, onKeyPress }: PCKeyboardModalProps) {
   const { colors } = useTheme();
   
-  // Track toggle states (Shift, Ctrl, Alt, Win)
   const [shiftActive, setShiftActive] = useState(false);
   const [ctrlActive, setCtrlActive] = useState(false);
   const [altActive, setAltActive] = useState(false);
   const [winActive, setWinActive] = useState(false);
+
+  // Track currently pressed standard keys for visual feedback and multi-touch
+  const [activeKeys, setActiveKeys] = useState<string[]>([]);
 
   // Track if a modifier was used in a combination
   const modifiersUsed = useRef({ shift: false, ctrl: false, alt: false, win: false });
@@ -59,18 +61,21 @@ export function PCKeyboardModal({ visible, onClose, onKeyPress }: PCKeyboardModa
     }
   };
 
-  const handlePress = (key: string) => {
+  const handlePressIn = (key: string) => {
+    setActiveKeys(prev => [...prev, key]);
+
     if (['Shift', 'ShiftRight', 'Ctrl', 'CtrlRight', 'Alt', 'AltRight', 'Win'].includes(key)) {
+      handleModifierIn(key);
       return;
     }
 
     let finalKey = key;
     const modifiers: string[] = [];
     
-    if (ctrlActive) { modifiers.push('ctrl'); modifiersUsed.current.ctrl = true; }
-    if (altActive) { modifiers.push('alt'); modifiersUsed.current.alt = true; }
-    if (shiftActive) { modifiers.push('shift'); modifiersUsed.current.shift = true; }
-    if (winActive) { modifiers.push('win'); modifiersUsed.current.win = true; }
+    if (ctrlActive || key === 'Ctrl' || key === 'CtrlRight') { modifiers.push('ctrl'); modifiersUsed.current.ctrl = true; }
+    if (altActive || key === 'Alt' || key === 'AltRight') { modifiers.push('alt'); modifiersUsed.current.alt = true; }
+    if (shiftActive || key === 'Shift' || key === 'ShiftRight') { modifiers.push('shift'); modifiersUsed.current.shift = true; }
+    if (winActive || key === 'Win') { modifiers.push('win'); modifiersUsed.current.win = true; }
 
     // Adjust letters for Shift
     if (key.length === 1 && key.match(/[a-z]/i)) {
@@ -80,6 +85,14 @@ export function PCKeyboardModal({ visible, onClose, onKeyPress }: PCKeyboardModa
     }
 
     onKeyPress(finalKey, modifiers);
+  };
+
+  const handlePressOut = (key: string) => {
+    setActiveKeys(prev => prev.filter(k => k !== key));
+    
+    if (['Shift', 'ShiftRight', 'Ctrl', 'CtrlRight', 'Alt', 'AltRight', 'Win'].includes(key)) {
+      handleModifierOut(key);
+    }
   };
 
   const renderKey = (key: string, index: number) => {
@@ -103,6 +116,8 @@ export function PCKeyboardModal({ visible, onClose, onKeyPress }: PCKeyboardModa
                            (key === 'Ctrl' || key === 'CtrlRight' ? ctrlActive : false) || 
                            (key === 'Alt' || key === 'AltRight' ? altActive : false) || 
                            (key === 'Win' ? winActive : false);
+                           
+    const isPressed = activeKeys.includes(key) || isToggleActive;
     
     // Display uppercase if shift is active
     if (key.length === 1 && key.match(/[a-z]/i) && shiftActive) {
@@ -110,12 +125,12 @@ export function PCKeyboardModal({ visible, onClose, onKeyPress }: PCKeyboardModa
     }
 
     const renderContent = () => {
-      if (key === 'Up') return <Feather name="arrow-up" size={16} color={isToggleActive ? '#fff' : colors.text} />;
-      if (key === 'Down') return <Feather name="arrow-down" size={16} color={isToggleActive ? '#fff' : colors.text} />;
-      if (key === 'Left') return <Feather name="arrow-left" size={16} color={isToggleActive ? '#fff' : colors.text} />;
-      if (key === 'Right') return <Feather name="arrow-right" size={16} color={isToggleActive ? '#fff' : colors.text} />;
+      if (key === 'Up') return <Feather name="arrow-up" size={16} color={isPressed ? '#fff' : colors.text} />;
+      if (key === 'Down') return <Feather name="arrow-down" size={16} color={isPressed ? '#fff' : colors.text} />;
+      if (key === 'Left') return <Feather name="arrow-left" size={16} color={isPressed ? '#fff' : colors.text} />;
+      if (key === 'Right') return <Feather name="arrow-right" size={16} color={isPressed ? '#fff' : colors.text} />;
       return (
-        <Text style={[styles.keyText, { color: isToggleActive ? '#fff' : colors.text }]}>
+        <Text style={[styles.keyText, { color: isPressed ? '#fff' : colors.text }]}>
           {label}
         </Text>
       );
@@ -128,11 +143,11 @@ export function PCKeyboardModal({ visible, onClose, onKeyPress }: PCKeyboardModa
         key={`${key}-${index}`}
         style={[
           styles.keyBtn,
-          { flex: keyFlex, backgroundColor: isToggleActive ? colors.apps : colors.surfaceVariant, borderColor: colors.border }
+          { flex: keyFlex, backgroundColor: isPressed ? colors.primary : colors.surfaceVariant, borderColor: colors.border }
         ]}
-        activeOpacity={0.5}
-        onPressIn={() => isModifier && handleModifierIn(key)}
-        onPressOut={() => isModifier ? handleModifierOut(key) : handlePress(key)}
+        activeOpacity={1.0}
+        onPressIn={() => handlePressIn(key)}
+        onPressOut={() => handlePressOut(key)}
       >
         {renderContent()}
       </TouchableOpacity>

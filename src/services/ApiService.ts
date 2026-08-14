@@ -4,7 +4,7 @@ export class ApiService {
    * Returns the PC Name, ID, and Busy Status.
    * Throws an error on timeout or connection issue.
    */
-  static async ping(ip: string): Promise<{ name: string; id: string; isBusy: boolean }> {
+  static async ping(ip: string): Promise<{ name: string; id: string; isBusy: boolean; isCodeRequired: boolean }> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3000);
 
@@ -25,7 +25,8 @@ export class ApiService {
       const name = parts[1] || 'Unknown PC';
       const id = parts[2] || 'unknown-id';
       const isBusy = parts[3] === 'BUSY';
-      return { name, id, isBusy };
+      const isCodeRequired = parts[4] !== 'false'; // defaults to true if missing
+      return { name, id, isBusy, isCodeRequired };
     } catch (e) {
       clearTimeout(timeout);
       throw e;

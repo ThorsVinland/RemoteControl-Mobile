@@ -74,11 +74,13 @@ export function ScannerScreen({ navigation }: ScannerScreenProps) {
           navigation.replace('Control');
         }
       } else {
-        Alert.alert('Invalid QR Code', 'This QR code does not belong to Remote Control PC Server.', [{ text: 'OK', onPress: () => setScanned(false) }]);
+        showToast('Invalid QR Code');
+        setTimeout(() => setScanned(false), 2000);
       }
     } catch (e) {
       console.warn(e);
-      Alert.alert('Connection Failed', 'Could not connect using this QR code.', [{ text: 'OK', onPress: () => setScanned(false) }]);
+      showToast('Connection Failed');
+      setTimeout(() => setScanned(false), 2000);
     }
   };
 
@@ -94,10 +96,10 @@ export function ScannerScreen({ navigation }: ScannerScreenProps) {
         />
         <View style={styles.overlay}>
             <View style={styles.scanFrame}>
-                <View style={[styles.corner, styles.topLeft]} />
-                <View style={[styles.corner, styles.topRight]} />
-                <View style={[styles.corner, styles.bottomLeft]} />
-                <View style={[styles.corner, styles.bottomRight]} />
+                <View style={[styles.corner, styles.topLeft, { borderColor: (colors as any).apps || colors.server }]} />
+                <View style={[styles.corner, styles.topRight, { borderColor: (colors as any).apps || colors.server }]} />
+                <View style={[styles.corner, styles.bottomLeft, { borderColor: (colors as any).apps || colors.server }]} />
+                <View style={[styles.corner, styles.bottomRight, { borderColor: (colors as any).apps || colors.server }]} />
             </View>
             <Text style={styles.scanText}>Position the QR code within the frame</Text>
         </View>
@@ -109,11 +111,6 @@ export function ScannerScreen({ navigation }: ScannerScreenProps) {
         </TouchableOpacity>
       </SafeAreaView>
       
-      {scanned && (
-        <TouchableOpacity style={[styles.rescanButton, { backgroundColor: colors.server }]} onPress={() => setScanned(false)}>
-          <Text style={{ color: 'white', fontWeight: 'bold' }}>Tap to Scan Again</Text>
-        </TouchableOpacity>
-      )}
     </View>
   );
 }
@@ -157,7 +154,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 40,
     height: 40,
-    borderColor: '#4ade80',
   },
   topLeft: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 16 },
   topRight: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 16 },

@@ -53,7 +53,43 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     ]);
   };
 
-  // Auto-scan is disabled per user request
+  // Auto-scan is disabled per user request.
+  // Instead, we ping known PCs in the background to update their status (online/offline/busy)
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+      let intervalId: NodeJS.Timeout;
+
+      const pollKnownPCs = async () => {
+        if (!isActive || isScanning) return;
+        const currentPCs = useStore.getState().discoveredPCs;
+        
+        for (const pc of currentPCs) {
+          try {
+            const res = await ApiService.ping(pc.ip);
+            if (isActive) {
+              updatePCOnlineState(pc.id, true, pc.ip, res.isBusy);
+            }
+          } catch (e) {
+            if (isActive) {
+              updatePCOnlineState(pc.id, false, pc.ip, false);
+            }
+          }
+        }
+      };
+
+      // Poll immediately when screen comes into focus
+      pollKnownPCs();
+      
+      // Then poll every 4 seconds
+      intervalId = setInterval(pollKnownPCs, 4000);
+
+      return () => {
+        isActive = false;
+        clearInterval(intervalId);
+      };
+    }, [isScanning, updatePCOnlineState])
+  );
 
   const handleWakePC = async (offlinePC: typeof discoveredPCs[0]) => {
     if (!offlinePC.mac) {
@@ -82,7 +118,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
         try {
           await ApiService.ping(offlinePC.ip);
           clearInterval(intervalId);
-          updatePCOnlineState(offlinePC.ip, true);
+          updatePCOnlineState(offlinePC.id, true);
           showToast(`✅ ${offlinePC.name} is now online!`);
         } catch (e) {
           if (attempts >= maxAttempts) {
@@ -146,43 +182,6 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     await SoundService.playConnectedSound();
     showToast(`Connected to ${pc.name}`);
     navigation.navigate('Control');
-  };
-
-  const handleKillAllServers = () => {
-    const count = discoveredPCs.length;
-    if (count === 0) {
-      showToast('No discovered servers to kill');
-      return;
-    }
-
-    showAlert(
-      'Kill All Servers',
-      `This will stop the Java server on all ${count} discovered PC(s). Are you sure?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Kill All',
-          style: 'destructive',
-          onPress: async () => {
-            if (isScanning) {
-              stopScan();
-            }
-
-            const killPromises = discoveredPCs.map(async (pc) => {
-              try {
-                await ApiService.killServer(pc.ip);
-              } catch (error) {
-                console.warn(`Failed to send kill signal to PC at ${pc.ip}:`, error);
-              }
-            });
-
-            await Promise.all(killPromises);
-            clearDiscoveredPCs();
-            showToast(`Kill signal sent to ${count} PC(s)`);
-          },
-        },
-      ]
-    );
   };
 
   return (
@@ -259,40 +258,14 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
         </View>
       </View>
 
-      {discoveredPCs.length > 0 && (
-        <TouchableOpacity
-          style={[
-            styles.fab,
-            {
-              backgroundColor: colors.stopServer,
-              right: spacing.md,
-              bottom: spacing.lg + 120,
-            },
-            Platform.OS === 'ios' ? shadows.medium.ios : shadows.medium.android,
-          ]}
-          onPress={handleKillAllServers}
-          activeOpacity={0.8}
-        >
-          {/* <Text style={styles.fabIcon}>⚠️</Text> */}
-          <Text
-            style={[
-              styles.fabText,
-              { fontSize: typography.button.fontSize, fontWeight: typography.button.fontWeight, color: colors.surface },
-            ]}
-          >
-            Kill All Servers
-          </Text>
-        </TouchableOpacity>
-      )}
-
       {/* Scan QR FAB */}
       <TouchableOpacity
         style={[
           styles.fab,
           {
-            backgroundColor: colors.server,
+            backgroundColor: (colors as any).apps || colors.server,
             right: spacing.md,
-            bottom: discoveredPCs.length > 0 ? spacing.lg + 180 : spacing.lg + 120,
+            bottom: spacing.lg + 120,
             width: 56,
             height: 56,
             borderRadius: 28,
@@ -305,7 +278,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
         onPress={() => navigation.navigate('Scanner')}
         activeOpacity={0.8}
       >
-        <MaterialCommunityIcons name="qrcode-scan" size={24} color="white" />
+        <MaterialCommunityIcons name="qrcode-scan" size={24} color={colors.surface} />
       </TouchableOpacity>
 
       <Modal visible={showCodeModal} transparent animationType="fade">
@@ -327,31 +300,33 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
               placeholderTextColor={colors.textSecondary}
               autoFocus
             />
-            <View style={styles.modalButtons}>
+            <View style={{ gap: 12, marginTop: 16 }}>
               <TouchableOpacity
-                style={[styles.modalButton, { backgroundColor: 'transparent' }]}
-                onPress={() => setShowCodeModal(false)}
-              >
-                <Text style={{ color: colors.server, fontWeight: 'bold' }}>Cancel</Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity
-                style={[styles.modalButton, { backgroundColor: colors.surfaceVariant, flexDirection: 'row', alignItems: 'center' }]}
+                style={[styles.modalButton, { backgroundColor: colors.surfaceVariant, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }]}
                 onPress={() => {
                   setShowCodeModal(false);
                   navigation.navigate('Scanner');
                 }}
               >
-                <MaterialCommunityIcons name="qrcode-scan" size={16} color={colors.server} style={{ marginRight: 6 }} />
-                <Text style={{ color: colors.server, fontWeight: 'bold' }}>Scan</Text>
+                <MaterialCommunityIcons name="qrcode-scan" size={16} color={(colors as any).apps || colors.server} style={{ marginRight: 6 }} />
+                <Text style={{ color: (colors as any).apps || colors.server, fontWeight: 'bold' }}>Scan QR Code</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
-                style={[styles.modalButton, { backgroundColor: colors.server }]}
-                onPress={handleSubmitCode}
-              >
-                <Text style={{ color: 'white', fontWeight: 'bold' }}>Pair</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 12, justifyContent: 'center' }}>
+                <TouchableOpacity
+                  style={[styles.modalButton, { backgroundColor: 'transparent', flex: 1, alignItems: 'center', justifyContent: 'center' }]}
+                  onPress={() => setShowCodeModal(false)}
+                >
+                  <Text style={{ color: colors.error, fontWeight: 'bold' }}>Cancel</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.modalButton, { backgroundColor: (colors as any).apps || colors.server, flex: 1, alignItems: 'center', justifyContent: 'center' }]}
+                  onPress={handleSubmitCode}
+                >
+                  <Text style={{ color: colors.surface, fontWeight: 'bold' }}>Pair</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </View>

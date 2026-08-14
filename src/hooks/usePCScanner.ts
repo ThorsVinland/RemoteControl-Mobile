@@ -109,7 +109,7 @@ export function usePCScanner() {
                     } catch (e) {
                       console.warn('Failed to fetch MAC for', ip);
                     }
-                    addDiscoveredPC({ id: pingRes.id, ip, name: pingRes.name, mac, isOnline: true, isBusy: pingRes.isBusy, lastSeen: new Date().toISOString() });
+                    addDiscoveredPC({ id: pingRes.id, ip, name: pingRes.name, mac, isOnline: true, isBusy: pingRes.isBusy, isCodeRequired: pingRes.isCodeRequired, lastSeen: new Date().toISOString() });
                   }
                 } catch (err) {}
               })()
@@ -129,7 +129,7 @@ export function usePCScanner() {
                     } catch (e) {
                       console.warn('Failed to fetch MAC for', ip);
                     }
-                    addDiscoveredPC({ id: pingRes.id, ip, name: pingRes.name, mac, isOnline: true, isBusy: pingRes.isBusy, lastSeen: new Date().toISOString() });
+                    addDiscoveredPC({ id: pingRes.id, ip, name: pingRes.name, mac, isOnline: true, isBusy: pingRes.isBusy, isCodeRequired: pingRes.isCodeRequired, lastSeen: new Date().toISOString() });
                   }
                 } catch (err) {}
               })()

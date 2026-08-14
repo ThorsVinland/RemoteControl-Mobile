@@ -48,17 +48,35 @@ export const createPCSlice: StateCreator<PCSlice, [], [], PCSlice> = (set, get) 
   },
   addDiscoveredPC: (pc) =>
     set((state) => {
-      const exists = state.discoveredPCs.some((p) => p.id === pc.id);
+      const existsIndex = state.discoveredPCs.findIndex((p) => {
+        if (p.id === pc.id && p.id !== 'unknown-id') return true;
+        if (p.mac && pc.mac && p.mac === pc.mac) return true;
+        if (p.name === pc.name) return true;
+        return false;
+      });
+
       let newPCs;
-      if (exists) {
-        newPCs = state.discoveredPCs.map((p) =>
-          p.id === pc.id ? { ...p, ...pc, mac: pc.mac || p.mac, ip: pc.ip } : p
-        );
+      if (existsIndex >= 0) {
+        newPCs = [...state.discoveredPCs];
+        newPCs[existsIndex] = { ...newPCs[existsIndex], ...pc, id: pc.id, mac: pc.mac || newPCs[existsIndex].mac, ip: pc.ip };
       } else {
         newPCs = [...state.discoveredPCs, pc];
       }
-      AsyncStorage.setItem(SAVED_PCS_KEY, JSON.stringify(newPCs)).catch(console.error);
-      return { discoveredPCs: newPCs };
+      
+      // Additional pass to remove any duplicates that might have sneaked in
+      const deduplicatedPCs = [];
+      const seenIds = new Set();
+      const seenNames = new Set();
+      for (const p of newPCs) {
+        if (!seenIds.has(p.id) && !seenNames.has(p.name)) {
+          deduplicatedPCs.push(p);
+          if (p.id !== 'unknown-id') seenIds.add(p.id);
+          seenNames.add(p.name);
+        }
+      }
+
+      AsyncStorage.setItem(SAVED_PCS_KEY, JSON.stringify(deduplicatedPCs)).catch(console.error);
+      return { discoveredPCs: deduplicatedPCs };
     }),
   setConnectedPC: (pc) => set({ connectedPC: pc }),
   setIsScanning: (isScanning) => set({ isScanning }),

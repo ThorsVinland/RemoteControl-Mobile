@@ -52,7 +52,7 @@ export function PCCard({ name, ip, isOnline = true, isBusy = false, onPress, onW
           {ip} {isBusy ? ' (Connected to another device)' : ''}
         </Text>
       </View>
-      {!isOnline && onWake && (
+      {/* {!isOnline && onWake && (
         <TouchableOpacity
           style={styles.wakeButton}
           onPress={onWake}
@@ -60,7 +60,7 @@ export function PCCard({ name, ip, isOnline = true, isBusy = false, onPress, onW
         >
           <Text style={styles.wakeButtonText}>⚡ Wake</Text>
         </TouchableOpacity>
-      )}
+      )} */}
       {onDelete && (
         <TouchableOpacity style={styles.deleteButton} onPress={onDelete} activeOpacity={0.7}>
           <Feather name="trash-2" size={20} color={colors.error} />

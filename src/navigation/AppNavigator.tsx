@@ -25,6 +25,7 @@ const Stack = createStackNavigator<RootStackParamList>();
 
 import { CustomAlert } from '../components/CustomAlert';
 import { useCustomAlert } from '../hooks/useCustomAlert';
+import { CustomToast } from '../components/CustomToast';
 
 function GlobalAlert() {
   const alertState = useCustomAlert();
@@ -120,6 +121,7 @@ export function AppNavigator() {
         />
       </Stack.Navigator>
       <GlobalAlert />
+      <CustomToast />
     </NavigationContainer>
   );
 }

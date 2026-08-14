@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View, StyleSheet } from 'react-native';
+import { ActivityIndicator, View, StyleSheet, useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useStore } from './src/store';
@@ -28,7 +28,8 @@ export default function App() {
     init();
   }, [initializeDevice]);
 
-  const isDark = mode === 'dark' || (mode === 'system' && false); // temporary fallback
+  const colorScheme = useColorScheme();
+  const isDark = mode === 'dark' || (mode === 'system' && colorScheme === 'dark');
 
   if (isInitializing || !uuid) {
     return (
