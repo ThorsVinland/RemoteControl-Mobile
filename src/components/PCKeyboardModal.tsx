@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { View, StyleSheet, Text, TouchableOpacity, Dimensions } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme';
+import { getContrastColor } from '../utils/colors';
 
 interface PCKeyboardModalProps {
   visible: boolean;
@@ -125,12 +126,13 @@ export function PCKeyboardModal({ visible, onClose, onKeyPress }: PCKeyboardModa
     }
 
     const renderContent = () => {
-      if (key === 'Up') return <Feather name="arrow-up" size={16} color={isPressed ? '#fff' : colors.text} />;
-      if (key === 'Down') return <Feather name="arrow-down" size={16} color={isPressed ? '#fff' : colors.text} />;
-      if (key === 'Left') return <Feather name="arrow-left" size={16} color={isPressed ? '#fff' : colors.text} />;
-      if (key === 'Right') return <Feather name="arrow-right" size={16} color={isPressed ? '#fff' : colors.text} />;
+      const activeTextCol = getContrastColor((colors as any).apps || colors.server);
+      if (key === 'Up') return <Feather name="arrow-up" size={16} color={isPressed ? activeTextCol : colors.text} />;
+      if (key === 'Down') return <Feather name="arrow-down" size={16} color={isPressed ? activeTextCol : colors.text} />;
+      if (key === 'Left') return <Feather name="arrow-left" size={16} color={isPressed ? activeTextCol : colors.text} />;
+      if (key === 'Right') return <Feather name="arrow-right" size={16} color={isPressed ? activeTextCol : colors.text} />;
       return (
-        <Text style={[styles.keyText, { color: isPressed ? '#fff' : colors.text }]}>
+        <Text style={[styles.keyText, { color: isPressed ? activeTextCol : colors.text }]}>
           {label}
         </Text>
       );
@@ -143,7 +145,7 @@ export function PCKeyboardModal({ visible, onClose, onKeyPress }: PCKeyboardModa
         key={`${key}-${index}`}
         style={[
           styles.keyBtn,
-          { flex: keyFlex, backgroundColor: isPressed ? colors.primary : colors.surfaceVariant, borderColor: colors.border }
+          { flex: keyFlex, backgroundColor: isPressed ? ((colors as any).apps || colors.server) : colors.surfaceVariant, borderColor: colors.border }
         ]}
         activeOpacity={1.0}
         onPressIn={() => handlePressIn(key)}
@@ -190,7 +192,7 @@ const styles = StyleSheet.create({
   },
   keyboardContainer: {
     width: '100%',
-    paddingBottom: 20,
+    paddingBottom: 40,
     borderTopWidth: 1,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,

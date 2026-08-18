@@ -16,9 +16,10 @@ export class SoundService {
       }
 
       // Unload previous sound if it was loaded
-      if (!this.player) {
-        this.player = createAudioPlayer(require('../../assets/sounds/Controller.mp3'));
+      if (this.player) {
+        try { this.player.remove(); } catch (e) {}
       }
+      this.player = createAudioPlayer(require('../../assets/sounds/Controller.mp3'));
       this.player.play();
     } catch (error) {
       console.warn('Failed to play sound asset Controller.mp3:', error);

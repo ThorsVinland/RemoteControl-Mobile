@@ -23,6 +23,7 @@ import { ClipboardSyncService } from '../services/ClipboardSyncService';
 import { NotificationService } from '../services/NotificationService';
 import { ScreenViewer } from '../components/ScreenViewer';
 import { PCKeyboardModal } from '../components/PCKeyboardModal';
+import { getContrastColor } from '../utils/colors';
 
 type ControlScreenNavigationProp = StackNavigationProp<RootStackParamList, 'Control'>;
 
@@ -91,7 +92,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
   const accentDim = `${(colors as any).apps || colors.server}24`; // 14% opacity hex
   const border = colors.border;
   const borderStrong = colors.border;
-  const accentText = colors.surface;
+  const accentText = getContrastColor((colors as any).apps || colors.server);
   const amberDim = isDark ? 'rgba(245,169,63,0.14)' : 'rgba(201,130,15,0.14)';
   const dangerDim = isDark ? 'rgba(255,107,94,0.14)' : 'rgba(229,73,60,0.14)';
   const dangerBorder = isDark ? 'rgba(255,107,94,0.3)' : 'rgba(229,73,60,0.3)';
@@ -330,8 +331,8 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
             style={[styles.headerShareBtn, { backgroundColor: isScreenSharing ? '#EF4B5F33' : (colors as any).apps || colors.server }]}
             activeOpacity={0.7}
           >
-            <Feather name={isScreenSharing ? "x-square" : "monitor"} size={14} color={isScreenSharing ? '#EF4B5F' : '#FFF'} />
-            <Text style={[styles.headerShareText, { color: isScreenSharing ? '#EF4B5F' : '#FFF' }]}>
+            <Feather name={isScreenSharing ? "x-square" : "monitor"} size={14} color={isScreenSharing ? '#EF4B5F' : getContrastColor((colors as any).apps || colors.server)} />
+            <Text style={[styles.headerShareText, { color: isScreenSharing ? '#EF4B5F' : getContrastColor((colors as any).apps || colors.server) }]}>
               {isScreenSharing ? 'Stop Share' : 'Share Screen'}
             </Text>
           </TouchableOpacity>
@@ -468,9 +469,9 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
               </TouchableOpacity>
               <TouchableOpacity 
                 onPress={() => setMode(isDark ? 'light' : 'dark')} 
-                style={[styles.iconTrackBtn, { backgroundColor: isDark ? colors.apps : colors.surfaceVariant, padding: 8, borderRadius: 20 }]}
+                style={[styles.iconTrackBtn, { backgroundColor: colors.surfaceVariant, padding: 8, borderRadius: 20 }]}
               >
-                <Feather name={isDark ? "moon" : "sun"} size={16} color={isDark ? '#000' : colors.text} />
+                <Feather name={isDark ? "moon" : "sun"} size={16} color={colors.text} />
               </TouchableOpacity>
             </View>
           </View>
@@ -528,8 +529,8 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
               }}
               activeOpacity={0.7}
             >
-              <Feather name="upload" size={17} color={colors.textSecondary} />
-              <Text style={[styles.powerBtnText, { color: colors.textSecondary }]}>Send to PC</Text>
+              <Feather name="upload" size={17} color={colors.text} />
+              <Text style={[styles.powerBtnText, { color: colors.text }]}>Send to PC</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -546,8 +547,8 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
               }}
               activeOpacity={0.7}
             >
-              <Feather name="download" size={17} color={colors.textSecondary} />
-              <Text style={[styles.powerBtnText, { color: colors.textSecondary }]}>Pull from PC</Text>
+              <Feather name="download" size={17} color={colors.text} />
+              <Text style={[styles.powerBtnText, { color: colors.text }]}>Pull from PC</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -609,7 +610,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           <View style={styles.tileRow}>
             <SectionLabel title="Apps" icon="grid" />
             <TouchableOpacity style={[styles.addTile, { backgroundColor: colors.surfaceVariant, borderColor: borderStrong }]} onPress={() => setAppsModalVisible(true)} activeOpacity={0.7}>
-              <Feather name="plus" size={18} color={colors.textSecondary} />
+              <Feather name="plus" size={18} color={colors.text} />
             </TouchableOpacity>
           </View>
           <View style={styles.wrapRow}>
@@ -624,7 +625,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           <View style={[styles.tileRow, { marginTop: spacing.sm }]}>
             <SectionLabel title="Shortcuts" icon="zap" />
             <TouchableOpacity style={[styles.addTile, { backgroundColor: colors.surfaceVariant, borderColor: borderStrong }]} onPress={() => setShortcutModalVisible(true)} activeOpacity={0.7}>
-              <Feather name="plus" size={18} color={colors.textSecondary} />
+              <Feather name="plus" size={18} color={colors.text} />
             </TouchableOpacity>
           </View>
           <View style={styles.wrapRow}>
@@ -641,27 +642,27 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           <SectionLabel title="Mouse" icon="mouse-pointer" />
 
           <TouchableOpacity style={[styles.scrollBar, { backgroundColor: colors.surfaceVariant }]} {...scrollUpHold} activeOpacity={0.7}>
-            <Feather name="chevron-up" size={12} color={colors.textDisabled} />
-            <Text style={[styles.scrollBarText, { color: colors.textDisabled }]}>Scroll Up</Text>
+            <Feather name="chevron-up" size={12} color={colors.text} />
+            <Text style={[styles.scrollBarText, { color: colors.text }]}>Scroll Up</Text>
           </TouchableOpacity>
 
           <View style={styles.trackpadBody}>
             <TouchableOpacity style={[styles.clickZone, { backgroundColor: colors.surfaceVariant }]} onPress={() => handleMouseButton('left')} activeOpacity={0.7}>
-              <Text style={[styles.clickZoneText, { color: colors.textDisabled }]}>L</Text>
+              <Text style={[styles.clickZoneText, { color: colors.text }]}>L</Text>
             </TouchableOpacity>
 
             <View style={[styles.padSurface, { backgroundColor: colors.surfaceVariant }]} {...touchPadResponder.panHandlers}>
-              <Feather name="mouse-pointer" size={20} color={colors.textDisabled} style={{ opacity: 0.5 }} />
+              <Feather name="mouse-pointer" size={20} color={colors.text} style={{ opacity: 0.5 }} />
             </View>
 
             <TouchableOpacity style={[styles.clickZone, { backgroundColor: colors.surfaceVariant }]} onPress={() => handleMouseButton('right')} activeOpacity={0.7}>
-              <Text style={[styles.clickZoneText, { color: colors.textDisabled }]}>R</Text>
+              <Text style={[styles.clickZoneText, { color: colors.text }]}>R</Text>
             </TouchableOpacity>
           </View>
 
           <TouchableOpacity style={[styles.scrollBar, { backgroundColor: colors.surfaceVariant }]} {...scrollDownHold} activeOpacity={0.7}>
-            <Text style={[styles.scrollBarText, { color: colors.textDisabled }]}>Scroll Down</Text>
-            <Feather name="chevron-down" size={12} color={colors.textDisabled} />
+            <Text style={[styles.scrollBarText, { color: colors.text }]}>Scroll Down</Text>
+            <Feather name="chevron-down" size={12} color={colors.text} />
           </TouchableOpacity>
         </View>
 
@@ -669,8 +670,8 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
         <View style={styles.appsPowerGrid}>
           <View style={{ flex: 1.1, gap: 8 }}>
             <TouchableOpacity style={[styles.disconnectBtn, { flex: 1, backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={handleDisconnect} disabled={isLoading} activeOpacity={0.8}>
-              <Feather name="power" size={17} color={colors.textSecondary} />
-              <Text style={[styles.disconnectText, { color: colors.textSecondary }]}>Disconnect</Text>
+              <Feather name="power" size={17} color={colors.text} />
+              <Text style={[styles.disconnectText, { color: colors.text }]}>Disconnect</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={[styles.disconnectBtn, { flex: 1, backgroundColor: dangerDim, borderColor: dangerBorder }]} onPress={handleKillServer} disabled={isLoading} activeOpacity={0.8}>
@@ -683,20 +684,20 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
             <SectionLabel title="Power" />
             <View style={styles.powerGrid}>
               <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Hibernate', 'Are you sure you want to hibernate the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Hibernate', style: 'destructive', onPress: () => executeCommand(COMMANDS.HIBERNATE) }])} disabled={!isConnected} activeOpacity={0.7}>
-                <Feather name="moon" size={17} color={colors.textSecondary} />
-                <Text style={[styles.powerBtnText, { color: colors.textSecondary }]}>Sleep</Text>
+                <Feather name="moon" size={17} color={colors.text} />
+                <Text style={[styles.powerBtnText, { color: colors.text }]}>Sleep</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Restart', 'Are you sure you want to restart the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Restart', style: 'destructive', onPress: () => executeCommand(COMMANDS.RESTART) }])} disabled={!isConnected} activeOpacity={0.7}>
-                <Feather name="refresh-cw" size={17} color={colors.textSecondary} />
-                <Text style={[styles.powerBtnText, { color: colors.textSecondary }]}>Restart</Text>
+                <Feather name="refresh-cw" size={17} color={colors.text} />
+                <Text style={[styles.powerBtnText, { color: colors.text }]}>Restart</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Power Off', 'Are you sure you want to power off the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Power Off', style: 'destructive', onPress: () => executeCommand(COMMANDS.POWER_OFF) }])} disabled={!isConnected} activeOpacity={0.7}>
-                <Feather name="power" size={17} color={colors.textSecondary} />
-                <Text style={[styles.powerBtnText, { color: colors.textSecondary }]}>Shutdown</Text>
+                <Feather name="power" size={17} color={colors.text} />
+                <Text style={[styles.powerBtnText, { color: colors.text }]}>Shutdown</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Lock PC', 'Are you sure you want to lock the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Lock', style: 'destructive', onPress: () => executeCommand(COMMANDS.LOCK) }])} disabled={!isConnected} activeOpacity={0.7}>
-                <Feather name="lock" size={17} color={colors.textSecondary} />
-                <Text style={[styles.powerBtnText, { color: colors.textSecondary }]}>Lock</Text>
+                <Feather name="lock" size={17} color={colors.text} />
+                <Text style={[styles.powerBtnText, { color: colors.text }]}>Lock</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -705,28 +706,30 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
       </ScrollView>
 
       {/* Floating Keyboard Button */}
-      <TouchableOpacity 
-        style={{
-          position: 'absolute',
-          bottom: spacing.md + 26, // Moved up to avoid system nav bar
-          right: spacing.md,
-          backgroundColor: (colors as any).apps || colors.server, // Uses theme primary color
-          width: 56,
-          height: 56,
-          borderRadius: 28,
-          alignItems: 'center',
-          justifyContent: 'center',
-          elevation: 5,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.3,
-          shadowRadius: 3,
-        }}
-        onPress={() => setKeyboardVisible(true)}
-        activeOpacity={0.9}
-      >
-        <Feather name="command" size={24} color={colors.surface} />
-      </TouchableOpacity>
+      {!isKeyboardVisible && (
+        <TouchableOpacity 
+          style={{
+            position: 'absolute',
+            bottom: spacing.md + 60, // Moved up to avoid system nav bar and be more reachable
+            right: 20,
+            backgroundColor: (colors as any).apps || colors.server, // Uses theme primary color
+            width: 56,
+            height: 56,
+            borderRadius: 28,
+            justifyContent: 'center',
+            alignItems: 'center',
+            elevation: 5,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.3,
+            shadowRadius: 3,
+            zIndex: 1000,
+          }}
+          onPress={() => setKeyboardVisible(true)}
+        >
+          <Feather name="command" size={24} color={getContrastColor((colors as any).apps || colors.server)} />
+        </TouchableOpacity>
+      )}
 
             <AppsModal
         visible={isAppsModalVisible}

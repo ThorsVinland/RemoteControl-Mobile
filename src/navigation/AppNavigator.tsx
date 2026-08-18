@@ -69,7 +69,7 @@ export function AppNavigator() {
                 style={{ marginRight: 16 }}
                 activeOpacity={0.7}
               >
-                <Text style={{ color: colors.apps, fontSize: typography.button.fontSize, fontWeight: typography.button.fontWeight }}>
+                <Text style={{ color: colors.textSecondary, fontSize: typography.button.fontSize, fontWeight: typography.button.fontWeight }}>
                   Settings
                 </Text>
               </TouchableOpacity>

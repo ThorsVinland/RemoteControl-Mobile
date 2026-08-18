@@ -8,6 +8,7 @@ import { CommandButton } from '../components/CommandButton';
 import { showToast } from '../utils/toast';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
+import { getContrastColor } from '../utils/colors';
 
 import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
@@ -56,7 +57,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   const renderThemeButton = (optionMode: 'dark' | 'light' | 'system', label: string) => {
     const isSelected = mode === optionMode;
     const buttonBg = isSelected ? colors.scanButton : colors.surfaceVariant;
-    const labelColor = isSelected ? colors.surface : colors.text;
+    const labelColor = isSelected ? '#FFFFFF' : colors.text;
 
     return (
       <TouchableOpacity
@@ -190,7 +191,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                 title="Save"
                 onPress={handleSaveDeviceName}
                 backgroundColor={colors.scanButton}
-                textColor={colors.surface}
+                textColor="#FFFFFF"
                 style={styles.saveButton}
               />
             </View>

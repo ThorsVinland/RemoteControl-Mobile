@@ -1,5 +1,5 @@
 import React, { useEffect, useCallback, useState } from 'react';
-import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform, Modal, TextInput } from 'react-native';
+import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform, Modal, TextInput, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useStore } from '../store';
@@ -12,6 +12,7 @@ import { SoundService } from '../services/SoundService';
 import { ApiService } from '../services/ApiService';
 import { NotificationService } from '../services/NotificationService';
 import { showToast } from '../utils/toast';
+import { getContrastColor } from '../utils/colors';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useFocusEffect } from '@react-navigation/native';
@@ -160,14 +161,18 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   };
 
   const handleSubmitCode = async () => {
+    handleSubmitCodeWithText(pairingCode);
+  };
+
+  const handleSubmitCodeWithText = async (code: string) => {
     if (!selectedPC || !phoneId) return;
-    if (pairingCode.length !== 6) {
+    if (code.length !== 6) {
       showToast('Please enter a 6-digit code');
       return;
     }
 
     try {
-      const res = await ApiService.connect(selectedPC.ip, phoneId, pairingCode);
+      const res = await ApiService.connect(selectedPC.ip, phoneId, code);
       if (res.status === 'success') {
         setShowCodeModal(false);
         proceedToConnect(selectedPC);
@@ -253,7 +258,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
             title={isScanning ? 'Stop Scanning' : 'Scan Network'}
             onPress={isScanning ? stopScan : startScan}
             backgroundColor={colors.scanButton}
-            textColor={colors.surface}
+            textColor="#FFFFFF"
           />
         </View>
       </View>
@@ -264,6 +269,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
           styles.fab,
           {
             backgroundColor: (colors as any).apps || colors.server,
+            shadowColor: (colors as any).apps || colors.server,
             right: spacing.md,
             bottom: spacing.lg + 120,
             width: 56,
@@ -278,12 +284,12 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
         onPress={() => navigation.navigate('Scanner')}
         activeOpacity={0.8}
       >
-        <MaterialCommunityIcons name="qrcode-scan" size={24} color={colors.surface} />
+        <MaterialCommunityIcons name="qrcode-scan" size={24} color="#FFFFFF" />
       </TouchableOpacity>
 
       <Modal visible={showCodeModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={[styles.modalContent, { backgroundColor: colors.surface }]}>
             <Text style={[styles.modalTitle, { color: colors.text, fontSize: typography.h2.fontSize }]}>
               Enter Pairing Code
             </Text>
@@ -293,7 +299,13 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
             <TextInput
               style={[styles.codeInput, { color: colors.text, borderColor: colors.border }]}
               value={pairingCode}
-              onChangeText={setPairingCode}
+              onChangeText={(text) => {
+                setPairingCode(text);
+                if (text.length === 6) {
+                  // Wait for state to update, then submit
+                  setTimeout(() => handleSubmitCodeWithText(text), 100);
+                }
+              }}
               keyboardType="number-pad"
               maxLength={6}
               placeholder="000000"
@@ -319,16 +331,9 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
                 >
                   <Text style={{ color: colors.error, fontWeight: 'bold' }}>Cancel</Text>
                 </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.modalButton, { backgroundColor: (colors as any).apps || colors.server, flex: 1, alignItems: 'center', justifyContent: 'center' }]}
-                  onPress={handleSubmitCode}
-                >
-                  <Text style={{ color: colors.surface, fontWeight: 'bold' }}>Pair</Text>
-                </TouchableOpacity>
               </View>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </SafeAreaView>

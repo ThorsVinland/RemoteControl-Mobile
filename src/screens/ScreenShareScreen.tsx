@@ -7,6 +7,7 @@ import { ApiService } from '../services/ApiService';
 import { useFocusEffect } from '@react-navigation/native';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
+import { getContrastColor } from '../utils/colors';
 import WebView from 'react-native-webview/lib/WebView';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { Feather } from '@expo/vector-icons';
@@ -337,13 +338,13 @@ export function ScreenShareScreen({ route, navigation }: Props) {
                   style={[styles.wheelButton, { backgroundColor: colors.apps }]}
                   onPress={() => handleScrollButton(-3)}
                 >
-                  <Text style={[styles.controlButtonText, { color: colors.surface }]}>▲ Scroll Up</Text>
+                  <Text style={[styles.controlButtonText, { color: getContrastColor(colors.apps) }]}>▲ Scroll Up</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.middleButton, { backgroundColor: colors.apps }]}
                   onPress={() => handleMouseButton('middle')}
                 >
-                  <Text style={styles.controlButtonText}>M</Text>
+                  <Text style={[styles.controlButtonText, { color: getContrastColor(colors.apps) }]}>M</Text>
                 </TouchableOpacity>
               </View>
 
@@ -377,14 +378,14 @@ export function ScreenShareScreen({ route, navigation }: Props) {
                   style={[styles.wheelButton, { backgroundColor: colors.apps }]}
                   onPress={() => handleScrollButton(3)}
                 >
-                  <Text style={[styles.controlButtonText, { color: colors.surface }]}>▼ Scroll Down</Text>
+                  <Text style={[styles.controlButtonText, { color: getContrastColor(colors.apps) }]}>▼ Scroll Down</Text>
                 </TouchableOpacity>
 
                 {/* <TouchableOpacity
                   style={[styles.keyboardBtn, { backgroundColor: colors.apps }]}
                   onPress={() => inputRef.current?.focus()}
                 >
-                  <Text style={{ color: colors.surface }}>⌨️ Keyboard</Text>
+                  <Text style={{ color: getContrastColor(colors.apps) }}>⌨️ Keyboard</Text>
                 </TouchableOpacity> */}
               </View>
             </View>

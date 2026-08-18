@@ -9,6 +9,7 @@ import { useTheme } from '../theme';
 import { ApiService } from '../services/ApiService';
 import { useStore } from '../store';
 import { showToast } from '../utils/toast';
+import { SoundService } from '../services/SoundService';
 
 type ScannerScreenNavigationProp = StackNavigationProp<RootStackParamList, 'Scanner'>;
 
@@ -71,6 +72,7 @@ export function ScannerScreen({ navigation }: ScannerScreenProps) {
           
           showToast('Connected Successfully!');
           setConnectedPC(pc);
+          SoundService.playConnectedSound();
           navigation.replace('Control');
         }
       } else {

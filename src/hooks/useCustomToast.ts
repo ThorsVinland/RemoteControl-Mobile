@@ -17,7 +17,7 @@ export const useToastStore = create<ToastState>((set) => ({
     set({ visible: true, message });
     timeoutId = setTimeout(() => {
       set({ visible: false });
-    }, 3000);
+    }, 2000);
   },
   hideToast: () => {
     if (timeoutId) clearTimeout(timeoutId);

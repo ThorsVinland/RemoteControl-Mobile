@@ -5,6 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useTheme } from '../theme';
 import { CommandButton } from '../components/CommandButton';
+import { getContrastColor } from '../utils/colors';
 
 export function AboutScreen() {
   const { colors, typography, spacing } = useTheme();
@@ -119,7 +120,7 @@ export function AboutScreen() {
             title="Contact Developer"
             onPress={handleContactDeveloper}
             backgroundColor={colors.apps}
-            textColor={colors.surface}
+            textColor={getContrastColor(colors.apps)}
             icon="mail"
           />
         </View>

@@ -7,7 +7,7 @@ export function CustomToast() {
   const { visible, message } = useToastStore();
   const { colors, typography, shadows } = useTheme();
   const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(20)).current;
+  const translateY = useRef(new Animated.Value(-20)).current;
   const [renderVisible, setRenderVisible] = useState(false);
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export function CustomToast() {
           useNativeDriver: true,
         }),
         Animated.timing(translateY, {
-          toValue: 20,
+          toValue: -20,
           duration: 200,
           useNativeDriver: true,
         })
@@ -44,7 +44,7 @@ export function CustomToast() {
   if (!renderVisible && !visible) return null;
 
   return (
-    <View pointerEvents="none" style={styles.container}>
+    <SafeAreaView pointerEvents="none" style={styles.container}>
       <Animated.View
         style={[
           styles.toast,
@@ -55,18 +55,18 @@ export function CustomToast() {
           { opacity, transform: [{ translateY }] }
         ]}
       >
-        <Text style={[styles.text, { color: colors.surface }]}>
+        <Text style={[styles.text, { color: colors.surface }]} numberOfLines={2}>
           {message}
         </Text>
       </Animated.View>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    bottom: 80,
+    top: 50,
     left: 0,
     right: 0,
     alignItems: 'center',
@@ -74,14 +74,18 @@ const styles = StyleSheet.create({
     elevation: 9999,
   },
   toast: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 24,
-    maxWidth: '80%',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 100,
+    maxWidth: '75%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
   },
   text: {
     fontWeight: '600',
-    fontSize: 14,
+    fontSize: 13,
     textAlign: 'center',
   },
 });
