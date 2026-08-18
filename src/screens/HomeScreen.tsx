@@ -1,5 +1,5 @@
 import React, { useEffect, useCallback, useState, useRef } from 'react';
-import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform, Modal, TextInput, KeyboardAvoidingView, Pressable } from 'react-native';
+import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform, Modal, TextInput, KeyboardAvoidingView, Pressable, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useStore } from '../store';
@@ -40,10 +40,46 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   const [pairingCode, setPairingCode] = useState('');
   const [codeError, setCodeError] = useState(false);
   const codeInputRef = useRef<TextInput>(null);
+  const backPressCount = useRef(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      const onBackPress = () => {
+        if (showCodeModal) {
+          closeCodeModal();
+          return true; // Prevent default behavior
+        }
+        
+        if (backPressCount.current === 0) {
+          backPressCount.current = 1;
+          showToast('Press back again to exit');
+          setTimeout(() => {
+            backPressCount.current = 0;
+          }, 2000); // Reset after 2 seconds
+          return true; // Prevent default behavior (exit)
+        } else {
+          BackHandler.exitApp();
+          return true;
+        }
+      };
+
+      const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+
+      return () => subscription.remove();
+    }, [showCodeModal])
+  );
 
   useEffect(() => {
     loadSavedPCs();
   }, [loadSavedPCs]);
+
+  useEffect(() => {
+    if (showCodeModal) {
+      setTimeout(() => {
+        codeInputRef.current?.focus();
+      }, 100);
+    }
+  }, [showCodeModal]);
 
   const handleDeletePC = (pcId: string, pcName: string) => {
     showAlert('Delete PC', `Are you sure you want to remove ${pcName} from your saved devices?`, [
@@ -296,20 +332,11 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
         <MaterialCommunityIcons name="qrcode-scan" size={24} color="#FFFFFF" />
       </TouchableOpacity>
 
-      <Modal 
-        visible={showCodeModal} 
-        transparent 
-        animationType="fade"
-        onRequestClose={closeCodeModal}
-        onShow={() => {
-          setTimeout(() => {
-            codeInputRef.current?.focus();
-          }, 100);
-        }}
-      >
-        <Pressable style={styles.modalOverlay} onPress={closeCodeModal}>
-          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <Pressable style={[styles.modalContent, { backgroundColor: colors.surface, padding: 32, borderRadius: 24, alignItems: 'center' }]} onPress={(e) => e.stopPropagation()}>
+      {showCodeModal && (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 9999, elevation: 9999 }]}>
+          <View style={styles.modalOverlay}>
+            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "padding"} style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+              <View style={[styles.modalContent, { backgroundColor: colors.surface, padding: 32, borderRadius: 24, alignItems: 'center', width: '100%', maxWidth: 340 }]}>
               <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: isDark ? colors.surfaceVariant : '#F3F4F6', justifyContent: 'center', alignItems: 'center', marginBottom: 20 }}>
                  <MaterialCommunityIcons name="shield-lock-outline" size={28} color={(colors as any).apps || colors.server} />
               </View>
@@ -393,10 +420,11 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
                   <Text style={[styles.modalButtonText, { color: colors.error }]}>Cancel</Text>
                 </TouchableOpacity>
               </View>
-            </Pressable>
-          </KeyboardAvoidingView>
-        </Pressable>
-      </Modal>
+              </View>
+            </KeyboardAvoidingView>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
