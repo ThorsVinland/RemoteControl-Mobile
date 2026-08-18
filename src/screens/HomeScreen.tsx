@@ -1,5 +1,5 @@
-import React, { useEffect, useCallback, useState } from 'react';
-import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform, Modal, TextInput, KeyboardAvoidingView } from 'react-native';
+import React, { useEffect, useCallback, useState, useRef } from 'react';
+import { View, Text, FlatList, ActivityIndicator, StyleSheet, TouchableOpacity, Alert, Platform, Modal, TextInput, KeyboardAvoidingView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useStore } from '../store';
@@ -24,7 +24,7 @@ interface HomeScreenProps {
 }
 
 export function HomeScreen({ navigation }: HomeScreenProps) {
-  const { colors, typography, spacing, shadows } = useTheme();
+  const { colors, typography, spacing, shadows, isDark } = useTheme();
   const { showAlert } = useCustomAlert();
   const { startScan, stopScan, isScanning, scanProgress } = usePCScanner();
   const discoveredPCs = useStore((state) => state.discoveredPCs);
@@ -38,6 +38,8 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [selectedPC, setSelectedPC] = useState<typeof discoveredPCs[0] | null>(null);
   const [pairingCode, setPairingCode] = useState('');
+  const [codeError, setCodeError] = useState(false);
+  const codeInputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     loadSavedPCs();
@@ -167,7 +169,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   const handleSubmitCodeWithText = async (code: string) => {
     if (!selectedPC || !phoneId) return;
     if (code.length !== 6) {
-      showToast('Please enter a 6-digit code');
+      setCodeError(true);
       return;
     }
 
@@ -175,10 +177,11 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
       const res = await ApiService.connect(selectedPC.ip, phoneId, code);
       if (res.status === 'success') {
         setShowCodeModal(false);
+        setCodeError(false);
         proceedToConnect(selectedPC);
       }
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Invalid pairing code');
+      setCodeError(true);
     }
   };
 
@@ -187,6 +190,12 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     await SoundService.playConnectedSound();
     showToast(`Connected to ${pc.name}`);
     navigation.navigate('Control');
+  };
+
+  const closeCodeModal = () => {
+    setShowCodeModal(false);
+    setCodeError(false);
+    setPairingCode('');
   };
 
   return (
@@ -287,54 +296,106 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
         <MaterialCommunityIcons name="qrcode-scan" size={24} color="#FFFFFF" />
       </TouchableOpacity>
 
-      <Modal visible={showCodeModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={[styles.modalContent, { backgroundColor: colors.surface }]}>
-            <Text style={[styles.modalTitle, { color: colors.text, fontSize: typography.h2.fontSize }]}>
-              Enter Pairing Code
-            </Text>
-            <Text style={[styles.modalText, { color: colors.textSecondary }]}>
-              Enter the 6-digit code shown on {typeof selectedPC?.name === 'string' ? selectedPC?.name : (selectedPC?.name as any)?.name || 'Unknown PC'}'s screen to pair.
-            </Text>
-            <TextInput
-              style={[styles.codeInput, { color: colors.text, borderColor: colors.border }]}
-              value={pairingCode}
-              onChangeText={(text) => {
-                setPairingCode(text);
-                if (text.length === 6) {
-                  // Wait for state to update, then submit
-                  setTimeout(() => handleSubmitCodeWithText(text), 100);
-                }
-              }}
-              keyboardType="number-pad"
-              maxLength={6}
-              placeholder="000000"
-              placeholderTextColor={colors.textSecondary}
-              autoFocus
-            />
-            <View style={{ gap: 12, marginTop: 16 }}>
-              <TouchableOpacity
-                style={[styles.modalButton, { backgroundColor: colors.surfaceVariant, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }]}
-                onPress={() => {
-                  setShowCodeModal(false);
-                  navigation.navigate('Scanner');
-                }}
-              >
-                <MaterialCommunityIcons name="qrcode-scan" size={16} color={(colors as any).apps || colors.server} style={{ marginRight: 6 }} />
-                <Text style={{ color: (colors as any).apps || colors.server, fontWeight: 'bold' }}>Scan QR Code</Text>
-              </TouchableOpacity>
+      <Modal 
+        visible={showCodeModal} 
+        transparent 
+        animationType="fade"
+        onRequestClose={closeCodeModal}
+        onShow={() => {
+          setTimeout(() => {
+            codeInputRef.current?.focus();
+          }, 100);
+        }}
+      >
+        <Pressable style={styles.modalOverlay} onPress={closeCodeModal}>
+          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"}>
+            <Pressable style={[styles.modalContent, { backgroundColor: colors.surface, padding: 32, borderRadius: 24, alignItems: 'center' }]} onPress={(e) => e.stopPropagation()}>
+              <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: isDark ? colors.surfaceVariant : '#F3F4F6', justifyContent: 'center', alignItems: 'center', marginBottom: 20 }}>
+                 <MaterialCommunityIcons name="shield-lock-outline" size={28} color={(colors as any).apps || colors.server} />
+              </View>
 
-              <View style={{ flexDirection: 'row', gap: 12, justifyContent: 'center' }}>
+              <Text style={[styles.modalTitle, { color: colors.text, fontSize: 20, marginBottom: 8 }]}>
+                Enter pairing code
+              </Text>
+              <Text style={[styles.modalText, { color: colors.textSecondary, marginBottom: 0 }]}>
+                Enter the 6-digit code shown on
+              </Text>
+              <Text style={[styles.modalText, { color: colors.textSecondary }]}>
+                {typeof selectedPC?.name === 'string' ? selectedPC?.name : (selectedPC?.name as any)?.name || 'Unknown PC'}'s screen
+              </Text>
+
+              <Pressable style={styles.codeInputContainer} onPress={() => codeInputRef.current?.focus()}>
+                {[0, 1, 2, 3, 4, 5].map((index) => {
+                  const isActive = pairingCode.length === index || (pairingCode.length === 6 && index === 5);
+                  const isFilled = pairingCode.length > index;
+                  
+                  return (
+                    <View 
+                      key={index} 
+                      style={[
+                        styles.digitBox, 
+                        { 
+                          backgroundColor: isDark ? colors.background : '#F9FAFB',
+                          borderColor: codeError ? colors.error : (isActive ? ((colors as any).apps || colors.server) : (isDark ? colors.border : '#E5E7EB')),
+                        },
+                        isActive && !codeError && styles.digitBoxActive
+                      ]}
+                    >
+                      <Text style={[styles.digitText, { color: codeError ? colors.error : colors.text }]}>
+                        {isFilled ? pairingCode[index] : ''}
+                      </Text>
+                    </View>
+                  );
+                })}
+                
+                <TextInput
+                  ref={codeInputRef}
+                  style={styles.hiddenInput}
+                  value={pairingCode}
+                  onChangeText={(text) => {
+                    if (codeError) setCodeError(false);
+                    const numericText = text.replace(/[^0-9]/g, '');
+                    setPairingCode(numericText);
+                    if (numericText.length === 6) {
+                      setTimeout(() => handleSubmitCodeWithText(numericText), 100);
+                    }
+                  }}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  caretHidden
+                />
+              </Pressable>
+
+              {codeError && (
+                <Text style={{ color: colors.error, fontSize: 13, marginTop: -16, marginBottom: 16 }}>
+                  Incorrect pairing code. Please try again.
+                </Text>
+              )}
+
+              <View style={styles.modalButtons}>
                 <TouchableOpacity
-                  style={[styles.modalButton, { backgroundColor: 'transparent', flex: 1, alignItems: 'center', justifyContent: 'center' }]}
-                  onPress={() => setShowCodeModal(false)}
+                  style={styles.modalButton}
+                  onPress={() => {
+                    closeCodeModal();
+                    navigation.navigate('Scanner');
+                  }}
                 >
-                  <Text style={{ color: colors.error, fontWeight: 'bold' }}>Cancel</Text>
+                  <MaterialCommunityIcons name="qrcode-scan" size={18} color={(colors as any).apps || colors.server} style={{ marginRight: 6 }} />
+                  <Text style={[styles.modalButtonText, { color: (colors as any).apps || colors.server }]}>Scan QR</Text>
+                </TouchableOpacity>
+
+                <View style={styles.dotSeparator} />
+
+                <TouchableOpacity
+                  style={[styles.modalButton, { backgroundColor: isDark ? 'rgba(255,107,94,0.14)' : 'rgba(229,73,60,0.14)' }]}
+                  onPress={closeCodeModal}
+                >
+                  <Text style={[styles.modalButtonText, { color: colors.error }]}>Cancel</Text>
                 </TouchableOpacity>
               </View>
-            </View>
+            </Pressable>
           </KeyboardAvoidingView>
-        </View>
+        </Pressable>
       </Modal>
     </SafeAreaView>
   );
@@ -406,24 +467,59 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
-  codeInput: {
+  codeInputContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    marginVertical: 24,
+    position: 'relative',
+  },
+  hiddenInput: {
+    position: 'absolute',
+    width: '100%',
+    height: '100%',
+    opacity: 0,
+    zIndex: 10,
+  },
+  digitBox: {
+    width: 42,
+    height: 52,
     borderWidth: 1,
     borderRadius: 8,
-    padding: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  digitBoxActive: {
+    borderWidth: 2,
+  },
+  digitText: {
     fontSize: 24,
-    textAlign: 'center',
-    letterSpacing: 8,
-    marginBottom: 24,
+    fontWeight: 'bold',
   },
   modalButtons: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 16,
+    marginTop: 8,
   },
   modalButton: {
     paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalButtonText: {
+    fontWeight: 'bold',
+  },
+  dotSeparator: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#D1D5DB',
   }
 });
 
