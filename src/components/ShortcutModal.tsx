@@ -1,6 +1,18 @@
 import React, { useState } from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet, TextInput, Platform } from 'react-native';
+import {
+  Modal,
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  useWindowDimensions,
+} from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
+import { PCKeyboard, PCKeyDef } from './PCKeyboard';
+import { getContrastColor } from '../utils/colors';
 
 export interface ShortcutItem {
   id: string;
@@ -14,123 +26,185 @@ interface ShortcutModalProps {
   onSave: (shortcut: ShortcutItem) => void;
 }
 
-const MODIFIERS = ['ctrl', 'alt', 'shift', 'win'];
+interface SelectedKeyEntry {
+  key: string;
+  label: string;
+}
 
 export function ShortcutModal({ visible, onClose, onSave }: ShortcutModalProps) {
-  const { colors, typography, spacing, shadows } = useTheme();
-  const [selectedModifiers, setSelectedModifiers] = useState<Set<string>>(new Set());
-  const [mainKey, setMainKey] = useState('');
+  const { colors, isDark } = useTheme();
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [selectedKeys, setSelectedKeys] = useState<SelectedKeyEntry[]>([]);
 
-  const toggleModifier = (mod: string) => {
-    setSelectedModifiers((prev) => {
-      const next = new Set(prev);
-      if (next.has(mod)) {
-        next.delete(mod);
-      } else {
-        next.add(mod);
+  const accentColor = (colors as any).apps || colors.server;
+  const accentTextColor = getContrastColor(accentColor);
+
+  const toggleKey = (item: PCKeyDef) => {
+    const canonical = item.key.toLowerCase();
+    setSelectedKeys((prev) => {
+      const exists = prev.some((entry) => entry.key === canonical);
+      if (exists) {
+        return prev.filter((entry) => entry.key !== canonical);
       }
-      return next;
+      return [...prev, { key: canonical, label: item.label }];
     });
   };
 
+  const removeKey = (keyToRemove: string) => {
+    setSelectedKeys((prev) => prev.filter((entry) => entry.key !== keyToRemove));
+  };
+
   const handleSave = () => {
-    const key = mainKey.trim().toLowerCase();
-    if (selectedModifiers.size === 0 && !key) return;
+    if (selectedKeys.length === 0) return;
 
-    const keys = Array.from(selectedModifiers);
-    if (key) {
-      keys.push(key);
-    }
+    const keys = selectedKeys.map((entry) => entry.key);
+    const display = selectedKeys.map((entry) => entry.label).join(' + ');
 
-    const display = keys.map(k => k.charAt(0).toUpperCase() + k.slice(1)).join(' + ');
-    
     onSave({
       id: Date.now().toString(),
       keys,
-      display
+      display,
     });
-    
-    setSelectedModifiers(new Set());
-    setMainKey('');
+
+    setSelectedKeys([]);
     onClose();
   };
 
   const handleClose = () => {
-    setSelectedModifiers(new Set());
-    setMainKey('');
+    setSelectedKeys([]);
     onClose();
   };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
       <View style={styles.overlay}>
-        <View style={[
-          styles.modalContainer,
-          { backgroundColor: colors.background, borderColor: colors.border },
-          Platform.OS === 'ios' ? shadows.large.ios : shadows.large.android
-        ]}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              maxHeight: height * 0.92,
+              paddingBottom: Math.max(14, insets.bottom + 8),
+            },
+          ]}
+        >
+          {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <Text style={[styles.title, { color: colors.text, fontSize: typography.h3.fontSize, fontWeight: typography.h3.fontWeight }]}>
-              Add Shortcut
-            </Text>
-            <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-              <Text style={{ color: colors.textSecondary, fontSize: 18 }}>✕</Text>
+            <View style={styles.headerTitleWrap}>
+              <View style={[styles.headerIconBadge, { backgroundColor: `${accentColor}22` }]}>
+                <Feather name="zap" size={16} color={accentColor} />
+              </View>
+              <View>
+                <Text style={[styles.title, { color: colors.text }]}>Create Shortcut</Text>
+                <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+                  Tap keys on the PC keyboard below
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              onPress={handleClose}
+              style={[styles.closeButton, { backgroundColor: colors.surfaceVariant }]}
+              activeOpacity={0.7}
+            >
+              <Feather name="x" size={18} color={colors.text} />
             </TouchableOpacity>
           </View>
 
-          <View style={styles.content}>
-            <Text style={{ color: colors.text, marginBottom: spacing.sm, fontWeight: '600' }}>Modifiers</Text>
-            <View style={styles.modifiersRow}>
-              {MODIFIERS.map(mod => {
-                const isSelected = selectedModifiers.has(mod);
-                return (
-                  <TouchableOpacity
-                    key={mod}
-                    style={[
-                      styles.modButton,
-                      { backgroundColor: isSelected ? colors.scanButton : colors.surfaceVariant }
-                    ]}
-                    onPress={() => toggleModifier(mod)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={{ color: isSelected ? colors.surface : colors.text }}>
-                      {mod.charAt(0).toUpperCase() + mod.slice(1)}
-                    </Text>
+          <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+            {/* Selected Keys Preview Bar */}
+            <View
+              style={[
+                styles.previewBox,
+                {
+                  backgroundColor: isDark ? '#11141B' : colors.background,
+                  borderColor: selectedKeys.length > 0 ? accentColor : colors.border,
+                },
+              ]}
+            >
+              <View style={styles.previewHeaderRow}>
+                <Text style={[styles.previewHeading, { color: colors.textSecondary }]}>
+                  SHORTCUT COMBINATION
+                </Text>
+                {selectedKeys.length > 0 && (
+                  <TouchableOpacity onPress={() => setSelectedKeys([])} activeOpacity={0.7}>
+                    <Text style={{ color: colors.error, fontSize: 11.5, fontWeight: '700' }}>Clear</Text>
                   </TouchableOpacity>
-                );
-              })}
+                )}
+              </View>
+
+              {selectedKeys.length === 0 ? (
+                <Text style={[styles.placeholderText, { color: colors.textSecondary }]}>
+                  No keys selected yet — select any combination (e.g. Ctrl + Shift + Esc)
+                </Text>
+              ) : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.chipsScrollContent}
+                >
+                  {selectedKeys.map((entry, idx) => (
+                    <View key={entry.key} style={styles.chipCluster}>
+                      {idx > 0 && (
+                        <Text style={[styles.plusSign, { color: colors.textSecondary }]}>+</Text>
+                      )}
+                      <TouchableOpacity
+                        onPress={() => removeKey(entry.key)}
+                        activeOpacity={0.75}
+                        style={[
+                          styles.keyChip,
+                          {
+                            backgroundColor: accentColor,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.keyChipText, { color: accentTextColor }]}>
+                          {entry.label}
+                        </Text>
+                        <Feather name="x" size={12} color={accentTextColor} style={{ opacity: 0.85 }} />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </ScrollView>
+              )}
             </View>
 
-            <Text style={{ color: colors.text, marginTop: spacing.md, marginBottom: spacing.sm, fontWeight: '600' }}>Main Key</Text>
-            <TextInput
-              style={[
-                styles.input,
-                { 
-                  backgroundColor: colors.surface,
-                  color: colors.text,
-                  borderColor: colors.border
-                }
-              ]}
-              placeholder="e.g. c, left, enter"
-              placeholderTextColor={colors.textSecondary}
-              value={mainKey}
-              onChangeText={setMainKey}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
+            {/* Full Modern PC Keyboard */}
+            <View style={styles.keyboardSection}>
+              <PCKeyboard
+                activeKeys={selectedKeys.map((entry) => entry.key)}
+                uppercase={selectedKeys.some((entry) => entry.key === 'shift')}
+                onKeyPress={toggleKey}
+                compact
+              />
+            </View>
+          </ScrollView>
 
+          {/* Footer Actions */}
           <View style={[styles.footer, { borderTopColor: colors.border }]}>
-            <TouchableOpacity onPress={handleClose} style={[styles.footerBtn, { backgroundColor: colors.surfaceVariant }]}>
-              <Text style={{ color: colors.text }}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              onPress={handleSave} 
-              style={[styles.footerBtn, { backgroundColor: colors.scanButton, marginLeft: spacing.sm }]}
-              disabled={selectedModifiers.size === 0 && !mainKey.trim()}
+            <TouchableOpacity
+              onPress={handleClose}
+              style={[styles.footerBtn, { backgroundColor: colors.surfaceVariant }]}
+              activeOpacity={0.75}
             >
-              <Text style={{ color: colors.surface, opacity: (selectedModifiers.size === 0 && !mainKey.trim()) ? 0.5 : 1 }}>
-                Save
+              <Text style={[styles.footerBtnText, { color: colors.text }]}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleSave}
+              disabled={selectedKeys.length === 0}
+              activeOpacity={0.75}
+              style={[
+                styles.footerBtn,
+                {
+                  backgroundColor: accentColor,
+                  opacity: selectedKeys.length === 0 ? 0.45 : 1,
+                },
+              ]}
+            >
+              <Feather name="check" size={16} color={accentTextColor} />
+              <Text style={[styles.footerBtnText, { color: accentTextColor }]}>
+                {selectedKeys.length > 0 ? `Save Shortcut (${selectedKeys.length})` : 'Save Shortcut'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -143,58 +217,123 @@ export function ShortcutModal({ visible, onClose, onSave }: ShortcutModalProps) 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    padding: 20,
+    backgroundColor: 'rgba(0,0,0,0.62)',
+    justifyContent: 'flex-end',
   },
-  modalContainer: {
+  sheet: {
     width: '100%',
-    borderRadius: 20,
-    borderWidth: 1,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: 1,
     overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
   },
-  title: {
-    textAlign: 'center',
-  },
-  closeButton: {
-    padding: 4,
-  },
-  content: {
-    padding: 20,
-  },
-  modifiersRow: {
+  headerTitleWrap: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 10,
   },
-  modButton: {
+  headerIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    fontSize: 15.5,
+    fontWeight: '700',
+  },
+  subtitle: {
+    fontSize: 11.5,
+    marginTop: 1,
+  },
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewBox: {
+    marginHorizontal: 10,
+    marginTop: 10,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1.2,
+    minHeight: 68,
+    justifyContent: 'center',
+  },
+  previewHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  previewHeading: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  placeholderText: {
+    fontSize: 12,
+    paddingVertical: 4,
+  },
+  chipsScrollContent: {
+    alignItems: 'center',
+    paddingVertical: 2,
+  },
+  chipCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  plusSign: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginHorizontal: 5,
+  },
+  keyChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 8,
   },
-  input: {
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
+  keyChipText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  keyboardSection: {
+    paddingHorizontal: 6,
+    paddingVertical: 10,
   },
   footer: {
     flexDirection: 'row',
-    padding: 16,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingTop: 10,
     borderTopWidth: 1,
   },
   footerBtn: {
     flex: 1,
-    paddingVertical: 14,
-    borderRadius: 8,
+    flexDirection: 'row',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  footerBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
   },
 });

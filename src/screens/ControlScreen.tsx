@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Text, PanResponder, Image, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +20,7 @@ import { ApiService } from '../services/ApiService';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { ClipboardSyncService } from '../services/ClipboardSyncService';
+import { FileTransferProgress, FileTransferService, ReceivedFileItem } from '../services/FileTransferService';
 import { NotificationService } from '../services/NotificationService';
 import { ScreenViewer } from '../components/ScreenViewer';
 import { PCKeyboardModal } from '../components/PCKeyboardModal';
@@ -48,12 +49,14 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
   const ip = connectedPC?.ip ?? '';
   const setConnectedPC = useStore((state) => state.setConnectedPC);
   const setMode = useStore((state) => state.setMode);
-  const { isConnected, isChecking, checkConnection } = useAutoRetry();
+  const { isConnected, isChecking, pingMs, checkConnection } = useAutoRetry();
   const { executeCommand, isLoading } = useCommand();
   const clipboardSyncEnabled = useStore((state) => state.clipboardSyncEnabled);
 
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isKeyboardVisible, setKeyboardVisible] = useState(false);
+  const [fileProgress, setFileProgress] = useState<FileTransferProgress | null>(null);
+  const [receivedFiles, setReceivedFiles] = useState<ReceivedFileItem[]>([]);
 
   const [isAppsModalVisible, setAppsModalVisible] = useState(false);
   const [savedApps, setSavedApps] = useState<AppItem[]>([]);
@@ -71,22 +74,45 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
   const isDisconnecting = useRef(false);
   const failedPings = useRef(0);
 
+  const exitToHome = useCallback((message?: string) => {
+    if (isDisconnecting.current) return;
+    isDisconnecting.current = true;
+    if (message) {
+      showToast(message);
+    }
+    NotificationService.dismiss().catch(() => {});
+    setConnectedPC(null);
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'Home' }],
+    });
+  }, [navigation, setConnectedPC]);
+
+  const loadReceivedFiles = useCallback(() => {
+    FileTransferService.getReceivedFiles().then(setReceivedFiles).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const unsubProgress = FileTransferService.subscribe(setFileProgress);
+    const unsubFiles = FileTransferService.subscribeReceivedFiles(loadReceivedFiles);
+    loadReceivedFiles();
+    return () => {
+      unsubProgress();
+      unsubFiles();
+    };
+  }, [loadReceivedFiles]);
+
   useEffect(() => {
     if (!connectedPC) return;
     if (!isConnected && !isChecking) {
       failedPings.current += 1;
-      if (failedPings.current >= 3) {
-        isDisconnecting.current = true;
-        const name = connectedPC.name;
-        showToast(`Lost connection to ${name}`);
-        setConnectedPC(null);
-        // NotificationService.dismiss().catch(() => {});
-        navigation.navigate('Home');
+      if (failedPings.current >= 2) {
+        exitToHome(`Lost connection to ${connectedPC.name}`);
       }
     } else if (isConnected) {
       failedPings.current = 0;
     }
-  }, [isConnected, isChecking, connectedPC, navigation, setConnectedPC]);
+  }, [isConnected, isChecking, connectedPC, exitToHome]);
 
   // Helper colors mapped to the main theme
   const accentDim = `${(colors as any).apps || colors.server}24`; // 14% opacity hex
@@ -338,8 +364,11 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           </TouchableOpacity>
         ),
       });
-    } else {
-      navigation.navigate('Home');
+    } else if (!isDisconnecting.current) {
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Home' }],
+      });
     }
   }, [connectedPC, navigation, colors, isScreenSharing]);
 
@@ -351,15 +380,10 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
         text: 'Disconnect',
         style: 'destructive',
         onPress: async () => {
-          isDisconnecting.current = true;
           try {
             await ApiService.disconnect(connectedPC.ip);
           } catch (error) {}
-          const name = connectedPC.name;
-          showToast(`Disconnected from ${name}`);
-          setConnectedPC(null);
-          // NotificationService.dismiss().catch(() => {});
-          navigation.navigate('Home');
+          exitToHome(`Disconnected from ${connectedPC.name}`);
         },
       },
     ]);
@@ -375,8 +399,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
         onPress: async () => {
           try {
             await ApiService.killServer(connectedPC.ip);
-            showToast('Server stopped');
-            setConnectedPC(null);
+            exitToHome('Server stopped');
           } catch (e) {
             console.warn('Failed to stop server:', e);
             showToast('Failed to stop server');
@@ -386,12 +409,43 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
     ]);
   };
 
+  const handleSendFile = async () => {
+    if (!connectedPC) return;
+    try {
+      const res = await FileTransferService.pickAndSendFile(connectedPC.ip);
+      if (res.status === 'success') {
+        showToast(`Sent ${res.fileName || 'file'} to PC`);
+      }
+    } catch (e: any) {
+      showToast(e?.message || 'Failed to send file');
+    }
+  };
+
+  const handleOpenReceivedFile = async (item: ReceivedFileItem) => {
+    try {
+      await FileTransferService.openFile(item.uri, item.mimeType);
+    } catch (e: any) {
+      showToast(e?.message || 'No app found to open this file');
+    }
+  };
+
   if (!connectedPC) {
     return null;
   }
 
   const statusColor = isChecking ? colors.warning : isConnected ? colors.success : colors.error;
   const statusLabel = isChecking ? 'Checking...' : isConnected ? 'Connected' : 'Offline';
+
+  const pingColor =
+    pingMs === null
+      ? colors.textSecondary
+      : pingMs < 50
+        ? colors.success
+        : pingMs < 150
+          ? colors.warning
+          : colors.error;
+
+  const formattedPing = pingMs !== null ? `${pingMs} ms` : '-- ms';
 
   // -------------------------------------------------------------------------
   // Small local presentational helpers (kept in-file so this screen has no
@@ -438,6 +492,27 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['bottom', 'left', 'right']}>
+      {/* Top Status & Bare Ping Bar (no card/container around ping) */}
+      <View
+        style={[
+          styles.topTelemetryBar,
+          {
+            borderBottomColor: border,
+            paddingHorizontal: spacing.md,
+          },
+        ]}
+      >
+        <TouchableOpacity onPress={checkConnection} activeOpacity={0.7} style={styles.statusRow}>
+          <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+          <Text style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
+          <Feather name="refresh-cw" size={12} color={statusColor} style={{ marginLeft: 6 }} />
+        </TouchableOpacity>
+
+        <TouchableOpacity onPress={checkConnection} activeOpacity={0.7}>
+          <Text style={[styles.pingPlainText, { color: pingColor }]}>{formattedPing}</Text>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView 
         contentContainerStyle={{ padding: spacing.md, paddingBottom: 100 }} 
         showsVerticalScrollIndicator={false}
@@ -447,13 +522,6 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
         <View style={{ backgroundColor: colors.background, paddingBottom: isScreenSharing ? 16 : 0, zIndex: 10 }}>
           {isScreenSharing && <ScreenViewer ip={ip} />}
         </View>
-
-        {/* Connection status */}
-        <TouchableOpacity onPress={checkConnection} activeOpacity={0.7} style={styles.statusRow}>
-          <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-          <Text style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
-          <Feather name="refresh-cw" size={12} color={statusColor} style={{ marginLeft: 6 }} />
-        </TouchableOpacity>
 
         {/* Quick Settings Card */}
         <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border }]}>
@@ -477,12 +545,12 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           </View>
         </View>
 
-        {/* Clipboard Sync Tools */}
+        {/* Clipboard & File Transfer */}
         <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border }]}>
-          <SectionLabel title="Clipboard Sync" icon="clipboard" />
-          <View style={styles.powerGrid}>
+          <SectionLabel title="Clipboard & Files" icon="clipboard" />
+          <View style={styles.twoColRow}>
             <TouchableOpacity
-              style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]}
+              style={[styles.actionColBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]}
               onPress={() => {
                 if (!connectedPC) return;
                 showAlert(
@@ -493,7 +561,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
                       text: 'Text',
                       onPress: async () => {
                         try {
-                          const success = await ClipboardSyncService.pushToPc(connectedPC.ip);
+                          const success = await ClipboardSyncService.pushTextToPc(connectedPC.ip);
                           showToast(success ? 'Text pushed to PC' : 'No text in clipboard');
                         } catch (e) {
                           showToast('Failed to push text');
@@ -523,6 +591,10 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
                         }
                       }
                     },
+                    {
+                      text: 'File',
+                      onPress: handleSendFile
+                    },
                     { text: 'Cancel', style: 'cancel' }
                   ]
                 );
@@ -534,22 +606,96 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]}
+              style={[styles.actionColBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]}
               onPress={async () => {
                 try {
                   if (connectedPC) {
-                    const success = await ClipboardSyncService.pullFromPc(connectedPC.ip);
-                    showToast(success ? 'Pulled from PC clipboard' : 'Nothing new on PC');
+                    const success = await ClipboardSyncService.pullTextFromPc(connectedPC.ip);
+                    showToast(success ? 'Text copied from PC' : 'No text on PC clipboard');
                   }
                 } catch (e) {
-                  showToast('Failed to pull clipboard');
+                  showToast('Failed to receive text');
                 }
               }}
               activeOpacity={0.7}
             >
               <Feather name="download" size={17} color={colors.text} />
-              <Text style={[styles.powerBtnText, { color: colors.text }]}>Pull from PC</Text>
+              <Text style={[styles.powerBtnText, { color: colors.text }]}>Receive Text</Text>
             </TouchableOpacity>
+          </View>
+
+          {fileProgress && (
+            <View style={styles.progressWrap}>
+              <View style={styles.progressHeaderRow}>
+                <Text style={[styles.progressFileName, { color: colors.text }]} numberOfLines={1}>
+                  {fileProgress.direction === 'upload' ? 'Sending: ' : 'Receiving: '}
+                  {fileProgress.fileName}
+                </Text>
+                <Text style={[styles.progressPercentText, { color: (colors as any).apps || colors.server }]}>
+                  {fileProgress.percent}%
+                </Text>
+              </View>
+              <View style={[styles.progressTrack, { backgroundColor: colors.surfaceVariant, borderColor: border }]}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      width: `${Math.max(0, Math.min(100, fileProgress.percent))}%`,
+                      backgroundColor: (colors as any).apps || colors.server,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          )}
+
+          {receivedFiles.length > 0 && (
+            <View style={styles.receivedFilesSection}>
+              <View style={styles.tileRow}>
+                <Text style={[styles.sectionLabelText, { color: colors.textSecondary }]}>
+                  RECEIVED FILES ({receivedFiles.length})
+                </Text>
+                <TouchableOpacity onPress={() => FileTransferService.clearReceivedFiles()} activeOpacity={0.7}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.error }}>Clear</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={{ gap: 6, marginTop: 8 }}>
+                {receivedFiles.slice(0, 5).map((item) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    onPress={() => handleOpenReceivedFile(item)}
+                    activeOpacity={0.7}
+                    style={[styles.receivedFileRow, { backgroundColor: colors.surfaceVariant, borderColor: border }]}
+                  >
+                    <Feather name="file" size={14} color={(colors as any).apps || colors.server} />
+                    <Text style={[styles.receivedFileName, { color: colors.text }]} numberOfLines={1}>
+                      {item.fileName}
+                    </Text>
+                    <Text style={{ fontSize: 10.5, color: colors.textSecondary }}>
+                      {item.size > 1024 * 1024
+                        ? `${(item.size / (1024 * 1024)).toFixed(1)} MB`
+                        : `${Math.max(1, Math.round(item.size / 1024))} KB`}
+                    </Text>
+                    <Feather name="external-link" size={13} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
+        </View>
+
+        {/* Media & Volume (Directly below Clipboard) */}
+        <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border }]}>
+          <SectionLabel title="Media & Volume" icon="music" />
+          <View style={[styles.iconTrack, { backgroundColor: colors.surfaceVariant, borderColor: border, marginBottom: 10 }]}>
+            <IconTrackButton icon="volume-x" onPress={() => executeCommand(COMMANDS.MUTE)} />
+            <IconTrackButton icon="volume-1" {...volumeDownHold} />
+            <IconTrackButton icon="volume-2" {...volumeUpHold} />
+          </View>
+          <View style={[styles.iconTrack, { backgroundColor: colors.surfaceVariant, borderColor: border }]}>
+            <IconTrackButton icon="skip-back" onPress={() => executeCommand(COMMANDS.PREVIOUS)} />
+            <IconTrackButton icon={isPlaying ? "pause" : "play"} onPress={handlePlayPause} active filled />
+            <IconTrackButton icon="skip-forward" onPress={() => executeCommand(COMMANDS.NEXT)} />
           </View>
         </View>
 
@@ -587,21 +733,6 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
             <TouchableOpacity style={[styles.keyBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => executeCommand(COMMANDS.SPACE)} disabled={!isConnected}>
               <Text style={[styles.keyBtnText, { color: colors.text }]}>Space</Text>
             </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Media */}
-        <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border }]}>
-          <SectionLabel title="Media & Volume" icon="music" />
-          <View style={[styles.iconTrack, { backgroundColor: colors.surfaceVariant, borderColor: border, marginBottom: 10 }]}>
-            <IconTrackButton icon="volume-x" onPress={() => executeCommand(COMMANDS.MUTE)} />
-            <IconTrackButton icon="volume-1" {...volumeDownHold} />
-            <IconTrackButton icon="volume-2" {...volumeUpHold} />
-          </View>
-          <View style={[styles.iconTrack, { backgroundColor: colors.surfaceVariant, borderColor: border }]}>
-            <IconTrackButton icon="skip-back" onPress={() => executeCommand(COMMANDS.PREVIOUS)} />
-            <IconTrackButton icon={isPlaying ? "pause" : "play"} onPress={handlePlayPause} active filled />
-            <IconTrackButton icon="skip-forward" onPress={() => executeCommand(COMMANDS.NEXT)} />
           </View>
         </View>
 
@@ -683,15 +814,15 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           <View style={[styles.panel, styles.powerPanel, { backgroundColor: colors.surface, borderColor: border }]}>
             <SectionLabel title="Power" />
             <View style={styles.powerGrid}>
-              <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Hibernate', 'Are you sure you want to hibernate the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Hibernate', style: 'destructive', onPress: () => executeCommand(COMMANDS.HIBERNATE) }])} disabled={!isConnected} activeOpacity={0.7}>
+              <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Hibernate', 'Are you sure you want to hibernate the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Hibernate', style: 'destructive', onPress: async () => { await executeCommand(COMMANDS.HIBERNATE); exitToHome('PC is hibernating'); } }])} disabled={!isConnected} activeOpacity={0.7}>
                 <Feather name="moon" size={17} color={colors.text} />
                 <Text style={[styles.powerBtnText, { color: colors.text }]}>Sleep</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Restart', 'Are you sure you want to restart the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Restart', style: 'destructive', onPress: () => executeCommand(COMMANDS.RESTART) }])} disabled={!isConnected} activeOpacity={0.7}>
+              <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Restart', 'Are you sure you want to restart the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Restart', style: 'destructive', onPress: async () => { await executeCommand(COMMANDS.RESTART); exitToHome('PC is restarting'); } }])} disabled={!isConnected} activeOpacity={0.7}>
                 <Feather name="refresh-cw" size={17} color={colors.text} />
                 <Text style={[styles.powerBtnText, { color: colors.text }]}>Restart</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Power Off', 'Are you sure you want to power off the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Power Off', style: 'destructive', onPress: () => executeCommand(COMMANDS.POWER_OFF) }])} disabled={!isConnected} activeOpacity={0.7}>
+              <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Power Off', 'Are you sure you want to power off the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Power Off', style: 'destructive', onPress: async () => { await executeCommand(COMMANDS.POWER_OFF); exitToHome('PC is shutting down'); } }])} disabled={!isConnected} activeOpacity={0.7}>
                 <Feather name="power" size={17} color={colors.text} />
                 <Text style={[styles.powerBtnText, { color: colors.text }]}>Shutdown</Text>
               </TouchableOpacity>
@@ -781,12 +912,79 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
   },
 
+  topTelemetryBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    marginBottom: 12,
     paddingVertical: 4,
+  },
+  pingPlainText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  progressWrap: {
+    marginTop: 12,
+    gap: 6,
+  },
+  progressHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  progressFileName: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  progressPercentText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  twoColRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  actionColBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    gap: 5,
+  },
+  receivedFilesSection: {
+    marginTop: 14,
+  },
+  receivedFileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  receivedFileName: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
   },
   statusDot: {
     width: 7,

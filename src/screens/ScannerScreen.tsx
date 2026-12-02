@@ -23,6 +23,7 @@ export function ScannerScreen({ navigation }: ScannerScreenProps) {
   const { colors, typography, spacing } = useTheme();
   
   const phoneId = useStore((state) => state.phoneId);
+  const deviceName = useStore((state) => state.deviceName);
   const addDiscoveredPC = useStore((state) => state.addDiscoveredPC);
   const setConnectedPC = useStore((state) => state.setConnectedPC);
 
@@ -59,7 +60,7 @@ export function ScannerScreen({ navigation }: ScannerScreenProps) {
             return;
         }
 
-        const res = await ApiService.connect(pcData.ip, phoneId, pcData.code);
+        const res = await ApiService.connect(pcData.ip, phoneId, pcData.code, deviceName);
         if (res.status === 'success') {
           const pc = {
             id: pcData.id,

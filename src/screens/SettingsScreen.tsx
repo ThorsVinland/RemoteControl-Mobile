@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, Platform, TouchableOpacity, Switch, Linking, ToastAndroid, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -13,6 +13,7 @@ import { getContrastColor } from '../utils/colors';
 import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
 import { THEME_PRESETS } from '../theme/presets';
+import { FileTransferService } from '../services/FileTransferService';
 
 const DESKTOP_DOWNLOAD_URL = 'https://github.com/ThorsVinland/RemoteControl-PC/releases/latest';
 
@@ -36,6 +37,15 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
   const setClipboardSyncEnabled = useStore((state) => state.setClipboardSyncEnabled);
 
   const [inputName, setInputName] = useState(deviceName);
+  const [downloadFolderLabel, setDownloadFolderLabel] = useState('Downloads/RemotePC');
+
+  useEffect(() => {
+    FileTransferService.getDownloadFolderLabel().then(setDownloadFolderLabel).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    setInputName(deviceName);
+  }, [deviceName]);
 
   const handleNavigateToAbout = () => {
     navigation.navigate('About');
@@ -312,6 +322,104 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           </View>
         </View>
 
+
+        {/* Received Files Folder Section */}
+        <View
+          style={[
+            styles.sectionCard,
+            {
+              backgroundColor: colors.cardBackground,
+              borderColor: colors.cardBorder,
+              padding: spacing.md,
+              marginBottom: spacing.md,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.sectionTitle,
+              {
+                fontSize: typography.h3.fontSize,
+                fontWeight: typography.h3.fontWeight,
+                color: colors.text,
+                marginBottom: spacing.sm,
+              },
+            ]}
+          >
+            Received Files Folder
+          </Text>
+          <Text
+            style={{
+              fontSize: typography.bodySmall.fontSize,
+              color: colors.textSecondary,
+              marginBottom: spacing.sm,
+            }}
+          >
+            Files received from your PC are saved here:
+          </Text>
+          <View
+            style={{
+              backgroundColor: colors.inputBackground,
+              borderColor: colors.inputBorder,
+              borderWidth: 1,
+              padding: spacing.sm,
+              borderRadius: 8,
+              marginBottom: spacing.md,
+            }}
+          >
+            <Text style={{ fontSize: typography.bodySmall.fontSize, color: colors.text }}>
+              {downloadFolderLabel}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <TouchableOpacity
+              onPress={async () => {
+                try {
+                  const res = await FileTransferService.pickDownloadFolder();
+                  if (res.status === 'success' && res.label) {
+                    setDownloadFolderLabel(res.label);
+                    showToast('Received folder updated');
+                  }
+                } catch (e: any) {
+                  showToast(e?.message || 'Failed to pick folder');
+                }
+              }}
+              style={[
+                styles.themeButton,
+                {
+                  backgroundColor: colors.scanButton,
+                  borderColor: colors.border,
+                  paddingVertical: spacing.sm,
+                },
+              ]}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.themeButtonText, { fontSize: typography.button.fontSize, fontWeight: typography.button.fontWeight, color: '#FFFFFF' }]}>
+                Change Folder
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={async () => {
+                const def = await FileTransferService.resetDownloadFolder();
+                setDownloadFolderLabel(def);
+                showToast('Reset to default folder');
+              }}
+              style={[
+                styles.themeButton,
+                {
+                  backgroundColor: colors.surfaceVariant,
+                  borderColor: colors.border,
+                  paddingVertical: spacing.sm,
+                },
+              ]}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.themeButtonText, { fontSize: typography.button.fontSize, fontWeight: typography.button.fontWeight, color: colors.text }]}>
+                Reset Default
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
 
         {/* Desktop Application Section */}
         <View

@@ -34,6 +34,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   const updatePCOnlineState = useStore((state) => state.updatePCOnlineState);
   const removeDiscoveredPC = useStore((state) => state.removeDiscoveredPC);
   const phoneId = useStore((state) => state.phoneId);
+  const deviceName = useStore((state) => state.deviceName);
 
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [selectedPC, setSelectedPC] = useState<typeof discoveredPCs[0] | null>(null);
@@ -183,7 +184,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     }
 
     try {
-      const res = await ApiService.connect(pc.ip, phoneId);
+      const res = await ApiService.connect(pc.ip, phoneId, undefined, deviceName);
       if (res.status === 'success') {
         proceedToConnect(pc);
       }
@@ -210,7 +211,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     }
 
     try {
-      const res = await ApiService.connect(selectedPC.ip, phoneId, code);
+      const res = await ApiService.connect(selectedPC.ip, phoneId, code, deviceName);
       if (res.status === 'success') {
         setShowCodeModal(false);
         setCodeError(false);

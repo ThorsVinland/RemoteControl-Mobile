@@ -1,12 +1,16 @@
 export class ApiService {
   /**
    * Pings the PC at the specified IP.
-   * Returns the PC Name, ID, and Busy Status.
+   * Returns the PC Name, ID, Busy Status, and measured latency in ms.
    * Throws an error on timeout or connection issue.
    */
-  static async ping(ip: string): Promise<{ name: string; id: string; isBusy: boolean; isCodeRequired: boolean }> {
+  static async ping(
+    ip: string,
+    timeoutMs: number = 3000
+  ): Promise<{ name: string; id: string; isBusy: boolean; isCodeRequired: boolean; pingMs: number }> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const startTime = Date.now();
 
     try {
       const response = await fetch(`http://${ip}:5000/ping`, {
@@ -20,25 +24,59 @@ export class ApiService {
       clearTimeout(timeout);
       if (!response.ok) throw new Error('Not OK');
       const text = await response.text();
+      const pingMs = Math.max(1, Date.now() - startTime);
       if (!text.startsWith('PONG:')) throw new Error('Invalid response');
       const parts = text.split(':');
       const name = parts[1] || 'Unknown PC';
       const id = parts[2] || 'unknown-id';
       const isBusy = parts[3] === 'BUSY';
       const isCodeRequired = parts[4] !== 'false'; // defaults to true if missing
-      return { name, id, isBusy, isCodeRequired };
+      return { name, id, isBusy, isCodeRequired, pingMs };
     } catch (e) {
       clearTimeout(timeout);
       throw e;
     }
   }
 
-  static async connect(ip: string, phoneId: string, code?: string): Promise<{ status: string; pcId: string }> {
+  /**
+   * Measures local link throughput (Mbps) against the PC /speedtest endpoint.
+   * Returns null if the endpoint is unavailable or request fails.
+   */
+  static async measureSpeed(ip: string, timeoutMs: number = 4000): Promise<number | null> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const startTime = Date.now();
+      const response = await fetch(`http://${ip}:5000/speedtest`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'Cache-Control': 'no-store',
+        },
+      });
+      if (!response.ok) {
+        clearTimeout(timeout);
+        return null;
+      }
+      const text = await response.text();
+      clearTimeout(timeout);
+      const elapsedSec = Math.max(0.001, (Date.now() - startTime) / 1000);
+      const bytes = text.length || Number(response.headers.get('content-length')) || 0;
+      if (bytes <= 0) return null;
+      return (bytes * 8) / (elapsedSec * 1_000_000);
+    } catch {
+      clearTimeout(timeout);
+      return null;
+    }
+  }
+
+  static async connect(ip: string, phoneId: string, code?: string, phoneName?: string): Promise<{ status: string; pcId: string }> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3000);
 
     try {
-      const body = JSON.stringify({ phoneId, code });
+      const body = JSON.stringify({ phoneId, code, phoneName });
       const response = await fetch(`http://${ip}:5000/connect`, {
         method: 'POST',
         signal: controller.signal,

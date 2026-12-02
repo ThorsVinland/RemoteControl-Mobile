@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View, StyleSheet, useColorScheme } from 'react-native';
+import { ActivityIndicator, AppState, View, StyleSheet, useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useStore } from './src/store';
+import * as Clipboard from 'expo-clipboard';
 import AppNavigator from './src/navigation/AppNavigator';
 import { NotificationService } from './src/services/NotificationService';
+import { FileTransferService } from './src/services/FileTransferService';
+import { showToast } from './src/utils/toast';
 
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -27,6 +30,27 @@ export default function App() {
     }
     init();
   }, [initializeDevice]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', async (nextState) => {
+      if (nextState === 'background') {
+        const pc = useStore.getState().connectedPC;
+        NotificationService.show(pc?.name, pc?.ip);
+      } else if (nextState === 'active') {
+        NotificationService.dismiss();
+        FileTransferService.notifyReceivedFilesChanged();
+        try {
+          const pendingText = await FileTransferService.consumePendingClipboardText();
+          if (pendingText) {
+            await Clipboard.setStringAsync(pendingText);
+            showToast('Text received from PC copied to clipboard');
+          }
+        } catch {}
+      }
+    });
+
+    return () => subscription.remove();
+  }, []);
 
   const colorScheme = useColorScheme();
   const isDark = mode === 'dark' || (mode === 'system' && colorScheme === 'dark');

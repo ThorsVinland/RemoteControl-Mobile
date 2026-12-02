@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { useStore } from '../store';
-import { ApiService } from '../services/ApiService';
 import { ClipboardSyncService } from '../services/ClipboardSyncService';
+import { FileTransferService } from '../services/FileTransferService';
+import { showToast } from '../utils/toast';
 
 export function useKeepAlive() {
   const connectedPC = useStore((state) => state.connectedPC);
@@ -16,24 +18,40 @@ export function useKeepAlive() {
       return;
     }
 
-    // Start polling every 3 seconds
     timerRef.current = setInterval(async () => {
+      // Background polling is handled natively by RemoteNotificationCleanupService
+      if (AppState.currentState !== 'active') return;
       try {
         const response = await fetch(`http://${connectedPC.ip}:5000/poll`);
         if (response.ok) {
           const command = await response.text();
           if (command === 'PULL_FROM_PC') {
-            // The PC requested the phone to pull the clipboard from the PC
             await ClipboardSyncService.pullFromPc(connectedPC.ip);
           } else if (command === 'PUSH_TO_PC') {
-            // The PC requested the phone to push the clipboard to the PC
             await ClipboardSyncService.pushToPc(connectedPC.ip);
+          } else if (command === 'PULL_TEXT_FROM_PC') {
+            const ok = await ClipboardSyncService.pullTextFromPc(connectedPC.ip);
+            showToast(ok ? 'Text received from PC' : 'No text on PC clipboard');
+          } else if (command === 'PULL_IMAGE_FROM_PC') {
+            const ok = await ClipboardSyncService.pullImageFromPc(connectedPC.ip);
+            showToast(ok ? 'Image received from PC' : 'No image on PC clipboard');
+          } else if (command === 'PUSH_TEXT_TO_PC') {
+            const ok = await ClipboardSyncService.pushTextToPc(connectedPC.ip);
+            showToast(ok ? 'Text sent to PC' : 'No text in phone clipboard');
+          } else if (command === 'PUSH_IMAGE_TO_PC') {
+            const ok = await ClipboardSyncService.pushImageToPc(connectedPC.ip);
+            showToast(ok ? 'Image sent to PC' : 'No image in phone clipboard');
+          } else if (command === 'PULL_FILE_FROM_PC') {
+            const res = await FileTransferService.downloadPendingFile(connectedPC.ip);
+            if (res.status === 'success') {
+              showToast(`Saved ${res.fileName || 'file'}`);
+            }
           }
         }
-      } catch (error) {
-        // Silently ignore polling errors to not spam the console during brief disconnects
+      } catch {
+        // Silently ignore polling errors; useAutoRetry handles disconnects
       }
-    }, 3000);
+    }, 2000);
 
     return () => {
       if (timerRef.current) {

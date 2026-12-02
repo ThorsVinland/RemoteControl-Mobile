@@ -1,68 +1,59 @@
-// import * as Notifications from 'expo-notifications';
-// import Constants from 'expo-constants';
+import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 
-// const CATEGORY_ID = 'media_controls';
-// const NOTIFICATION_ID = 'pc_media_controls';
+interface RemoteNotificationNative {
+  prepare?: () => void;
+  show?: (title: string, body: string, pcIp: string | null) => void;
+  dismiss?: () => void;
+}
 
-// // Check if we are running inside Expo Go
-// const isExpoGo = Constants.appOwnership === 'expo';
+const getNativeModule = (): RemoteNotificationNative | undefined =>
+  NativeModules.RemoteNotification as RemoteNotificationNative | undefined;
 
 export const NotificationService = {
-
   async setup(): Promise<void> {
-    // if (isExpoGo) return; // Prevent errors in Expo Go SDK 53+
-    // try {
-    //   await Notifications.requestPermissionsAsync();
-    //   await Notifications.setNotificationCategoryAsync(CATEGORY_ID, [
-    //     { identifier: 'previous',   buttonTitle: '⏮ Prev'  },
-    //     { identifier: 'playpause',  buttonTitle: '⏯ Play'  },
-    //     { identifier: 'next',       buttonTitle: '⏭ Next'  },
-    //     { identifier: 'mute',       buttonTitle: '🔇 Mute'  },
-    //     { identifier: 'volumedown', buttonTitle: '🔉 Vol-'  },
-    //     { identifier: 'volumeup',   buttonTitle: '🔊 Vol+'  },
-    //   ]);
-    // } catch (e) {
-    //   console.log('Notifications not available in Expo Go. Works in APK build.');
-    // }
+    if (Platform.OS !== 'android') return;
+
+    try {
+      if (Platform.Version >= 33) {
+        const alreadyGranted = await PermissionsAndroid.check(
+          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
+        );
+        if (!alreadyGranted) {
+          await PermissionsAndroid.request(
+            PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
+          );
+        }
+      }
+      const native = getNativeModule();
+      native?.prepare?.();
+      native?.dismiss?.();
+    } catch (e) {
+      console.warn('Notification setup failed:', e);
+    }
   },
 
-  async show(pcName: string): Promise<void> {
-    // if (isExpoGo) return;
-    // try {
-    //   await Notifications.scheduleNotificationAsync({
-    //     identifier: NOTIFICATION_ID,
-    //     content: {
-    //       title: `Connected to ${pcName}`,
-    //       body: 'Media & Volume Controls',
-    //       categoryIdentifier: CATEGORY_ID,
-    //       sticky: true,
-    //       autoDismiss: false,
-    //     },
-    //     trigger: null,
-    //   });
-    // } catch (e) {
-    //   console.log('Notifications not available in Expo Go. Works in APK build.');
-    // }
+  async show(pcName?: string, pcIp?: string): Promise<void> {
+    if (Platform.OS !== 'android') return;
+    try {
+      const native = getNativeModule();
+      const title = pcName ? `Connected to ${pcName}` : 'Remote PC is running';
+      const body = pcName
+        ? pcIp
+          ? `${pcIp} • Tap to return or use quick controls`
+          : 'Tap to return to controls'
+        : 'Tap to return to the app';
+      native?.show?.(title, body, pcIp ?? null);
+    } catch (e) {
+      console.warn('Failed to show notification:', e);
+    }
   },
 
   async dismiss(): Promise<void> {
-    // if (isExpoGo) return;
-    // try {
-    //   await Notifications.dismissNotificationAsync(NOTIFICATION_ID);
-    //   await Notifications.dismissAllNotificationsAsync();
-    // } catch (e) {
-    //   console.log('Notifications not available in Expo Go. Works in APK build.');
-    // }
-  },
-
-  setupActionHandler(): void {
-    // if (isExpoGo) return;
-    // Notifications.addNotificationResponseReceivedListener((response) => {
-    //   const action = response.actionIdentifier;
-    //   const ip = require('../store').useStore.getState().connectedPC?.ip;
-    //   if (!ip || action === Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    //   const { ApiService } = require('./ApiService');
-    //   ApiService.sendCommand(ip, action).catch(() => {});
-    // });
+    if (Platform.OS !== 'android') return;
+    try {
+      getNativeModule()?.dismiss?.();
+    } catch (e) {
+      console.warn('Failed to dismiss notification:', e);
+    }
   },
 };

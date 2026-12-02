@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NativeModules, Platform } from 'react-native';
 import { generateUUID } from '../utils/generateUUID';
 import {
   STORAGE_KEY_DEVICE_NAME,
@@ -28,15 +29,35 @@ export class DeviceService {
   }
 
   /**
-   * Retrieves the device name from AsyncStorage, falling back to the default name.
+   * Retrieves the system hardware/user-friendly phone name when available.
+   */
+  static async getSystemDeviceName(): Promise<string> {
+    try {
+      if (Platform.OS === 'android' && NativeModules.FileTransfer?.getSystemDeviceName) {
+        const nativeName = await NativeModules.FileTransfer.getSystemDeviceName();
+        if (nativeName && String(nativeName).trim().length > 0) {
+          return String(nativeName).trim();
+        }
+      }
+    } catch {
+      // fallback below
+    }
+    return DEFAULT_DEVICE_NAME;
+  }
+
+  /**
+   * Retrieves the device name from AsyncStorage, falling back to the system phone name.
    */
   static async getDeviceName(): Promise<string> {
     try {
       const name = await AsyncStorage.getItem(STORAGE_KEY_DEVICE_NAME);
-      return name !== null ? name : DEFAULT_DEVICE_NAME;
+      if (name !== null && name.trim().length > 0 && name !== DEFAULT_DEVICE_NAME) {
+        return name;
+      }
+      return await this.getSystemDeviceName();
     } catch (error) {
       console.error('Failed to get device name from AsyncStorage:', error);
-      return DEFAULT_DEVICE_NAME;
+      return await this.getSystemDeviceName();
     }
   }
 
