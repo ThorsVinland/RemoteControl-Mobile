@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Text, PanResponder, Image, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Text, PanResponder, Image, Alert, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -80,6 +80,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
     if (message) {
       showToast(message);
     }
+    NotificationService.clearSession();
     NotificationService.dismiss().catch(() => {});
     setConnectedPC(null);
     navigation.reset({
@@ -88,6 +89,30 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
     });
   }, [navigation, setConnectedPC]);
 
+  useEffect(() => {
+    if (connectedPC) {
+      NotificationService.setSession(connectedPC.name, connectedPC.ip);
+      NotificationService.isIgnoringBatteryOptimizations().then(async (ignoring) => {
+        if (!ignoring) {
+          const prompted = await AsyncStorage.getItem('@battery_exempt_prompted');
+          if (prompted !== 'true') {
+            await AsyncStorage.setItem('@battery_exempt_prompted', 'true');
+            showAlert(
+              'Background Sync',
+              'Allow unrestricted background usage?',
+              [
+                { text: 'Later', style: 'cancel' },
+                { text: 'Allow', onPress: () => NotificationService.requestIgnoreBatteryOptimizations() },
+              ]
+            );
+          }
+        }
+      }).catch(() => {});
+    } else {
+      NotificationService.clearSession();
+    }
+  }, [connectedPC, showAlert]);
+
   const loadReceivedFiles = useCallback(() => {
     FileTransferService.getReceivedFiles().then(setReceivedFiles).catch(() => {});
   }, []);
@@ -95,15 +120,27 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
   useEffect(() => {
     const unsubProgress = FileTransferService.subscribe(setFileProgress);
     const unsubFiles = FileTransferService.subscribeReceivedFiles(loadReceivedFiles);
+    const unsubSync = NotificationService.subscribeSyncEvents(async (ev) => {
+      if (ev.type === 'text' && ev.text) {
+        try {
+          await Clipboard.setStringAsync(ev.text);
+          showToast('Text received from PC');
+        } catch {}
+      } else if (ev.type === 'file' || ev.type === 'image') {
+        FileTransferService.notifyReceivedFilesChanged();
+        showToast(`Saved ${ev.fileName || 'file'}`);
+      }
+    });
     loadReceivedFiles();
     return () => {
       unsubProgress();
       unsubFiles();
+      unsubSync();
     };
   }, [loadReceivedFiles]);
 
   useEffect(() => {
-    if (!connectedPC) return;
+    if (!connectedPC || AppState.currentState !== 'active') return;
     if (!isConnected && !isChecking) {
       failedPings.current += 1;
       if (failedPings.current >= 2) {
@@ -150,6 +187,8 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           style: 'destructive',
           onPress: async () => {
             isDisconnecting.current = true;
+            NotificationService.clearSession();
+            NotificationService.dismiss().catch(() => {});
             try {
               await ApiService.disconnect(connectedPC.ip);
             } catch (error) {}

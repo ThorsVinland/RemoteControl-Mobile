@@ -14,6 +14,7 @@ import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
 import { THEME_PRESETS } from '../theme/presets';
 import { FileTransferService } from '../services/FileTransferService';
+import { NotificationService } from '../services/NotificationService';
 
 const DESKTOP_DOWNLOAD_URL = 'https://github.com/ThorsVinland/RemoteControl-PC/releases/latest';
 
@@ -38,9 +39,11 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
 
   const [inputName, setInputName] = useState(deviceName);
   const [downloadFolderLabel, setDownloadFolderLabel] = useState('Downloads/RemotePC');
+  const [batteryUnrestricted, setBatteryUnrestricted] = useState(true);
 
   useEffect(() => {
     FileTransferService.getDownloadFolderLabel().then(setDownloadFolderLabel).catch(() => {});
+    NotificationService.isIgnoringBatteryOptimizations().then(setBatteryUnrestricted).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -142,7 +145,7 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                 },
               ]}
             >
-              Device UUID (Long-press to copy)
+              Device UUID
             </Text>
             <View
               style={[
@@ -298,18 +301,9 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                   fontSize: typography.body.fontSize,
                   fontWeight: '600',
                   color: colors.text,
-                  marginBottom: 2,
                 }}
               >
                 App Sounds
-              </Text>
-              <Text
-                style={{
-                  fontSize: typography.bodySmall.fontSize,
-                  color: colors.textSecondary,
-                }}
-              >
-                Mute all app sounds
               </Text>
             </View>
             <Switch
@@ -342,20 +336,11 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                 fontSize: typography.h3.fontSize,
                 fontWeight: typography.h3.fontWeight,
                 color: colors.text,
-                marginBottom: spacing.sm,
+                marginBottom: spacing.md,
               },
             ]}
           >
             Received Files Folder
-          </Text>
-          <Text
-            style={{
-              fontSize: typography.bodySmall.fontSize,
-              color: colors.textSecondary,
-              marginBottom: spacing.sm,
-            }}
-          >
-            Files received from your PC are saved here:
           </Text>
           <View
             style={{
@@ -421,6 +406,65 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           </View>
         </View>
 
+        {/* Background Service & Battery Optimization */}
+        {Platform.OS === 'android' && (
+          <View
+            style={[
+              styles.sectionCard,
+              {
+                backgroundColor: colors.cardBackground,
+                borderColor: colors.cardBorder,
+                padding: spacing.md,
+                marginBottom: spacing.md,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.sectionTitle,
+                {
+                  fontSize: typography.h3.fontSize,
+                  fontWeight: typography.h3.fontWeight,
+                  color: colors.text,
+                  marginBottom: spacing.md,
+                },
+              ]}
+            >
+              Background Sync Service
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                NotificationService.requestIgnoreBatteryOptimizations();
+                setTimeout(() => {
+                  NotificationService.isIgnoringBatteryOptimizations().then(setBatteryUnrestricted).catch(() => {});
+                }, 1500);
+              }}
+              style={[
+                styles.themeButton,
+                {
+                  backgroundColor: batteryUnrestricted ? colors.surfaceVariant : colors.scanButton,
+                  borderColor: colors.border,
+                  paddingVertical: spacing.sm,
+                },
+              ]}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[
+                  styles.themeButtonText,
+                  {
+                    fontSize: typography.button.fontSize,
+                    fontWeight: typography.button.fontWeight,
+                    color: batteryUnrestricted ? colors.text : '#FFFFFF',
+                  },
+                ]}
+              >
+                {batteryUnrestricted ? 'Unrestricted Enabled ✓' : 'Allow Unrestricted Background Sync'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Desktop Application Section */}
         <View
           style={[
@@ -485,62 +529,6 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
             </Text>
           </TouchableOpacity>
 
-        </View>
-
-        {/* Wireless Debugging Info Section */}
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: colors.cardBackground,
-              borderColor: colors.cardBorder,
-              padding: spacing.md,
-              marginBottom: spacing.md,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                fontSize: typography.h3.fontSize,
-                fontWeight: typography.h3.fontWeight,
-                color: colors.text,
-                marginBottom: spacing.md,
-              },
-            ]}
-          >
-            Better Network Scanning
-          </Text>
-          <Text
-            style={[
-              styles.infoText,
-              {
-                fontSize: typography.body.fontSize,
-                color: colors.textSecondary,
-                marginBottom: spacing.sm,
-              },
-            ]}
-          >
-            For more accurate PC detection on your local network, enable Wireless Debugging in your Android device's Developer Options:
-          </Text>
-          <View style={{ marginLeft: spacing.sm }}>
-            <Text style={[styles.stepText, { color: colors.textSecondary, fontSize: typography.bodySmall.fontSize }]}>
-              1. Open Settings
-            </Text>
-            <Text style={[styles.stepText, { color: colors.textSecondary, fontSize: typography.bodySmall.fontSize }]}>
-              2. Go to About Phone
-            </Text>
-            <Text style={[styles.stepText, { color: colors.textSecondary, fontSize: typography.bodySmall.fontSize }]}>
-              3. Tap Build Number 7 times to unlock Developer Options
-            </Text>
-            <Text style={[styles.stepText, { color: colors.textSecondary, fontSize: typography.bodySmall.fontSize }]}>
-              4. Go back to Settings → Developer Options
-            </Text>
-            <Text style={[styles.stepText, { color: colors.textSecondary, fontSize: typography.bodySmall.fontSize }]}>
-              5. Enable Wireless Debugging
-            </Text>
-          </View>
         </View>
 
         {/* About Navigation Item */}

@@ -283,7 +283,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
                     },
                   ]}
                 >
-                  No PCs found. Tap Scan to search.
+                  No PCs found
                 </Text>
               </View>
             ) : null
@@ -343,13 +343,10 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
               </View>
 
               <Text style={[styles.modalTitle, { color: colors.text, fontSize: 20, marginBottom: 8 }]}>
-                Enter pairing code
-              </Text>
-              <Text style={[styles.modalText, { color: colors.textSecondary, marginBottom: 0 }]}>
-                Enter the 6-digit code shown on
+                Pairing Code
               </Text>
               <Text style={[styles.modalText, { color: colors.textSecondary }]}>
-                {typeof selectedPC?.name === 'string' ? selectedPC?.name : (selectedPC?.name as any)?.name || 'Unknown PC'}'s screen
+                {typeof selectedPC?.name === 'string' ? selectedPC?.name : (selectedPC?.name as any)?.name || 'Unknown PC'}
               </Text>
 
               <Pressable style={styles.codeInputContainer} onPress={() => codeInputRef.current?.focus()}>

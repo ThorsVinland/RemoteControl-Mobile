@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { useStore } from '../store';
 import { ClipboardSyncService } from '../services/ClipboardSyncService';
 import { FileTransferService } from '../services/FileTransferService';
@@ -10,7 +10,8 @@ export function useKeepAlive() {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    if (!connectedPC) {
+    // On Android, RemoteNotificationCleanupService handles /poll continuously in foreground & background.
+    if (!connectedPC || Platform.OS === 'android') {
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -19,7 +20,6 @@ export function useKeepAlive() {
     }
 
     timerRef.current = setInterval(async () => {
-      // Background polling is handled natively by RemoteNotificationCleanupService
       if (AppState.currentState !== 'active') return;
       try {
         const response = await fetch(`http://${connectedPC.ip}:5000/poll`);

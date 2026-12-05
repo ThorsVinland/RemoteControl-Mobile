@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { AppState } from 'react-native';
 import { useStore } from '../store';
 import { ApiService } from '../services/ApiService';
 import { showToast } from '../utils/toast';
@@ -8,6 +9,7 @@ export function useAutoRetry() {
   const [isConnected, setIsConnected] = useState(true);
   const [isChecking, setIsChecking] = useState(false);
   const [pingMs, setPingMs] = useState<number | null>(null);
+  const appStateRef = useRef(AppState.currentState);
 
   const checkConnection = useCallback(async () => {
     if (!connectedPC) {
@@ -26,6 +28,8 @@ export function useAutoRetry() {
         return true;
       });
     } catch {
+      // Ignore failures caused while transitioning out to background
+      if (AppState.currentState !== 'active') return;
       setPingMs(null);
       setIsConnected(false);
     } finally {
@@ -37,12 +41,24 @@ export function useAutoRetry() {
     checkConnection();
   }, [checkConnection]);
 
-  // Live ping every 2.5s while connected, or fast retry every 1.5s when disconnected
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prev = appStateRef.current;
+      appStateRef.current = nextState;
+      if (prev !== 'active' && nextState === 'active' && connectedPC) {
+        checkConnection();
+      }
+    });
+    return () => sub.remove();
+  }, [connectedPC, checkConnection]);
+
+  // Live ping every 2.5s while app is active, or fast retry every 1.5s when disconnected
   useEffect(() => {
     if (!connectedPC) return;
 
     if (!isConnected) {
       const retryInterval = setInterval(() => {
+        if (AppState.currentState !== 'active') return;
         if (!isChecking) {
           checkConnection();
         }
@@ -52,13 +68,13 @@ export function useAutoRetry() {
 
     let cancelled = false;
     const pingInterval = setInterval(async () => {
-      if (cancelled) return;
+      if (cancelled || AppState.currentState !== 'active') return;
       try {
         const res = await ApiService.ping(connectedPC.ip, 2000);
-        if (cancelled) return;
+        if (cancelled || AppState.currentState !== 'active') return;
         setPingMs(res.pingMs);
       } catch {
-        if (cancelled) return;
+        if (cancelled || AppState.currentState !== 'active') return;
         setPingMs(null);
         setIsConnected(false);
       }

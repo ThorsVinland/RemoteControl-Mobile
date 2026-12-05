@@ -3,4 +3,7 @@
   <color name="iconBackground">#1f2120</color>
   <color name="colorPrimary">#023c69</color>
   <color name="colorPrimaryDark">#1f2120</color>
+  <color name="notif_text_primary">#111827</color>
+  <color name="notif_text_secondary">#4B5563</color>
+  <color name="notif_icon_tint">#1F2937</color>
 </resources>

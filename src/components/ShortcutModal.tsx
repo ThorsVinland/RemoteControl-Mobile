@@ -98,9 +98,6 @@ export function ShortcutModal({ visible, onClose, onSave }: ShortcutModalProps) 
               </View>
               <View>
                 <Text style={[styles.title, { color: colors.text }]}>Create Shortcut</Text>
-                <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                  Tap keys on the PC keyboard below
-                </Text>
               </View>
             </View>
             <TouchableOpacity
@@ -136,7 +133,7 @@ export function ShortcutModal({ visible, onClose, onSave }: ShortcutModalProps) 
 
               {selectedKeys.length === 0 ? (
                 <Text style={[styles.placeholderText, { color: colors.textSecondary }]}>
-                  No keys selected yet — select any combination (e.g. Ctrl + Shift + Esc)
+                  Select keys
                 </Text>
               ) : (
                 <ScrollView

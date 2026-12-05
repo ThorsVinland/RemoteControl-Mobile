@@ -16,7 +16,7 @@ export interface PCKeyDef {
   label: string;
   displayLabel?: string;
   flex?: number;
-  kind?: 'alpha' | 'mod' | 'fn' | 'nav' | 'accent';
+  kind?: 'alpha' | 'mod' | 'fn' | 'nav' | 'accent' | 'spacer';
   icon?: React.ComponentProps<typeof Feather>['name'];
 }
 
@@ -93,7 +93,8 @@ export const PC_KEYBOARD_ROWS: PCKeyDef[][] = [
     { id: 'enter', key: 'enter', label: 'Enter', displayLabel: '↵', flex: 1.85, kind: 'accent', icon: 'corner-down-left' },
   ],
   [
-    { id: 'shift_l', key: 'shift', label: 'Shift', displayLabel: '⇧ Shift', flex: 1.9, kind: 'mod' },
+    // Total left = 11.35 + right inverted-T top (spacer 1, UP 1, spacer 1) = 14.35
+    { id: 'shift_l', key: 'shift', label: 'Shift', displayLabel: '⇧', flex: 1.35, kind: 'mod' },
     { id: 'z', key: 'z', label: 'Z', flex: 1, kind: 'alpha' },
     { id: 'x', key: 'x', label: 'X', flex: 1, kind: 'alpha' },
     { id: 'c', key: 'c', label: 'C', flex: 1, kind: 'alpha' },
@@ -104,16 +105,18 @@ export const PC_KEYBOARD_ROWS: PCKeyDef[][] = [
     { id: 'comma', key: ',', label: ',', flex: 1, kind: 'alpha' },
     { id: 'dot', key: '.', label: '.', flex: 1, kind: 'alpha' },
     { id: 'slash', key: '/', label: '/', flex: 1, kind: 'alpha' },
-    { id: 'shift_r', key: 'shift', label: 'Shift', displayLabel: '⇧', flex: 1.6, kind: 'mod' },
+    { id: 'arrow_sp_l', key: '', label: '', flex: 1, kind: 'spacer' },
+    { id: 'up', key: 'up', label: 'Up', flex: 1, kind: 'nav', icon: 'arrow-up' },
+    { id: 'arrow_sp_r', key: '', label: '', flex: 1, kind: 'spacer' },
   ],
   [
-    { id: 'ctrl_l', key: 'ctrl', label: 'Ctrl', displayLabel: 'Ctrl', flex: 1.45, kind: 'mod' },
-    { id: 'win', key: 'win', label: 'Win', displayLabel: 'Win', flex: 1.25, kind: 'mod', icon: 'grid' },
-    { id: 'alt_l', key: 'alt', label: 'Alt', displayLabel: 'Alt', flex: 1.25, kind: 'mod' },
-    { id: 'space', key: 'space', label: 'Space', displayLabel: 'Space', flex: 4.1, kind: 'alpha' },
+    // Total left = 11.35 + right inverted-T bottom (LEFT 1, DOWN 1, RIGHT 1) = 14.35
+    { id: 'ctrl_l', key: 'ctrl', label: 'Ctrl', displayLabel: 'Ctrl', flex: 1.4, kind: 'mod' },
+    { id: 'win', key: 'win', label: 'Win', displayLabel: 'Win', flex: 1.2, kind: 'mod', icon: 'grid' },
+    { id: 'alt_l', key: 'alt', label: 'Alt', displayLabel: 'Alt', flex: 1.2, kind: 'mod' },
+    { id: 'space', key: 'space', label: 'Space', displayLabel: 'Space', flex: 6.35, kind: 'alpha' },
     { id: 'alt_r', key: 'alt', label: 'Alt', displayLabel: 'Alt', flex: 1.2, kind: 'mod' },
     { id: 'left', key: 'left', label: 'Left', flex: 1, kind: 'nav', icon: 'arrow-left' },
-    { id: 'up', key: 'up', label: 'Up', flex: 1, kind: 'nav', icon: 'arrow-up' },
     { id: 'down', key: 'down', label: 'Down', flex: 1, kind: 'nav', icon: 'arrow-down' },
     { id: 'right', key: 'right', label: 'Right', flex: 1, kind: 'nav', icon: 'arrow-right' },
   ],
@@ -143,7 +146,6 @@ export function PCKeyboard({
   const accentTextColor = getContrastColor(accentColor);
   const activeSet = new Set(activeKeys.map((k) => k.toLowerCase()));
 
-  // Dynamically scale key height and font sizing to fit screen proportions cleanly
   const isCompactWidth = width < 380;
   const baseKeyHeight = compact
     ? Math.max(30, Math.min(38, Math.round(height * 0.044)))
@@ -159,6 +161,15 @@ export function PCKeyboard({
   const keyBevel = isDark ? '#0B0D12' : '#9AA5BC';
 
   const renderKey = (item: PCKeyDef) => {
+    if (item.kind === 'spacer') {
+      return (
+        <View
+          key={item.id}
+          style={{ flex: item.flex ?? 1, marginHorizontal: 1.5, height: baseKeyHeight }}
+        />
+      );
+    }
+
     const isActive = activeSet.has(item.key.toLowerCase()) || activeSet.has(item.id.toLowerCase());
 
     let restingBg = alphaBg;

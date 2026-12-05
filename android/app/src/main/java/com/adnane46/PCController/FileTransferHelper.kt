@@ -206,7 +206,7 @@ object FileTransferHelper {
                 val ext = if (dot > 0) fileName.substring(dot) else ""
                 target = File(dir, "${base}_${System.currentTimeMillis()}$ext")
             }
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.remotepc.fileprovider", target)
             return OutputTarget(FileOutputStream(target), uri)
         }
     }

@@ -1,1 +1,5 @@
-<resources/>
+<resources>
+  <color name="notif_text_primary">#F9FAFB</color>
+  <color name="notif_text_secondary">#9CA3AF</color>
+  <color name="notif_icon_tint">#F9FAFB</color>
+</resources>
