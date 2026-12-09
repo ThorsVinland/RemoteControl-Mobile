@@ -22,14 +22,14 @@ export interface PCKeyDef {
 
 export const PC_KEYBOARD_ROWS: PCKeyDef[][] = [
   [
-    { id: 'esc', key: 'esc', label: 'Esc', displayLabel: 'Esc', flex: 1.2, kind: 'accent' },
-    { id: 'prtsc', key: 'printscreen', label: 'PrtSc', displayLabel: 'PrtSc', flex: 1.25, kind: 'nav' },
+    { id: 'esc', key: 'esc', label: 'Esc', displayLabel: 'Esc', flex: 1, kind: 'accent' },
+    { id: 'prtsc', key: 'printscreen', label: 'PrtSc', displayLabel: 'PrtSc', flex: 1, kind: 'nav' },
     { id: 'ins', key: 'insert', label: 'Ins', displayLabel: 'Ins', flex: 1, kind: 'nav' },
-    { id: 'del', key: 'delete', label: 'Del', displayLabel: 'Del', flex: 1.15, kind: 'nav' },
-    { id: 'home', key: 'home', label: 'Home', displayLabel: 'Home', flex: 1.2, kind: 'nav' },
-    { id: 'end', key: 'end', label: 'End', displayLabel: 'End', flex: 1.05, kind: 'nav' },
-    { id: 'pgup', key: 'pageup', label: 'PgUp', displayLabel: 'PgUp', flex: 1.15, kind: 'nav' },
-    { id: 'pgdn', key: 'pagedown', label: 'PgDn', displayLabel: 'PgDn', flex: 1.15, kind: 'nav' },
+    { id: 'del', key: 'delete', label: 'Del', displayLabel: 'Del', flex: 1, kind: 'nav' },
+    { id: 'home', key: 'home', label: 'Home', displayLabel: 'Home', flex: 1, kind: 'nav' },
+    { id: 'end', key: 'end', label: 'End', displayLabel: 'End', flex: 1, kind: 'nav' },
+    { id: 'pgup', key: 'pageup', label: 'PgUp', displayLabel: 'PgUp', flex: 1, kind: 'nav' },
+    { id: 'pgdn', key: 'pagedown', label: 'PgDn', displayLabel: 'PgDn', flex: 1, kind: 'nav' },
   ],
   [
     { id: 'f1', key: 'f1', label: 'F1', flex: 1, kind: 'fn' },
@@ -110,9 +110,8 @@ export const PC_KEYBOARD_ROWS: PCKeyDef[][] = [
     { id: 'arrow_sp_r', key: '', label: '', flex: 1, kind: 'spacer' },
   ],
   [
-    // Total left = 11.35 + right inverted-T bottom (LEFT 1, DOWN 1, RIGHT 1) = 14.35
     { id: 'ctrl_l', key: 'ctrl', label: 'Ctrl', displayLabel: 'Ctrl', flex: 1.4, kind: 'mod' },
-    { id: 'win', key: 'win', label: 'Win', displayLabel: 'Win', flex: 1.2, kind: 'mod', icon: 'grid' },
+    { id: 'win', key: 'win', label: 'Win', displayLabel: 'Win', flex: 1.2, kind: 'mod' },
     { id: 'alt_l', key: 'alt', label: 'Alt', displayLabel: 'Alt', flex: 1.2, kind: 'mod' },
     { id: 'space', key: 'space', label: 'Space', displayLabel: 'Space', flex: 6.35, kind: 'alpha' },
     { id: 'alt_r', key: 'alt', label: 'Alt', displayLabel: 'Alt', flex: 1.2, kind: 'mod' },
@@ -160,7 +159,7 @@ export function PCKeyboard({
   const keyBorder = isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.12)';
   const keyBevel = isDark ? '#0B0D12' : '#9AA5BC';
 
-  const renderKey = (item: PCKeyDef) => {
+  const renderKey = (item: PCKeyDef, isTopUtilityRow: boolean = false) => {
     if (item.kind === 'spacer') {
       return (
         <View
@@ -189,9 +188,8 @@ export function PCKeyboard({
       shownText = isCompactWidth ? '' : 'SPACE';
     }
 
-    const rowIsTop = item.kind === 'fn' || (item.kind === 'nav' && item.flex !== 1);
-    const keyHeight = rowIsTop ? fnKeyHeight : baseKeyHeight;
-    const fontSize = item.kind === 'fn'
+    const keyHeight = isTopUtilityRow ? fnKeyHeight : baseKeyHeight;
+    const fontSize = isTopUtilityRow
       ? (isCompactWidth ? 9 : 10)
       : item.key.length > 1
         ? (isCompactWidth ? 9 : 10.5)
@@ -236,22 +234,12 @@ export function PCKeyboard({
               size={item.kind === 'nav' && item.flex === 1 ? 14 : 13}
               color={fgColor}
             />
-            {item.key === 'win' && !isCompactWidth && (
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.65}
-                style={[styles.keyText, { color: fgColor, fontSize: 8.5, marginLeft: 2 }]}
-              >
-                Win
-              </Text>
-            )}
           </View>
         ) : (
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
-            minimumFontScale={0.6}
+            minimumFontScale={0.55}
             style={[
               styles.keyText,
               {
@@ -268,6 +256,12 @@ export function PCKeyboard({
     );
   };
 
+  const upperRows = PC_KEYBOARD_ROWS.slice(0, 5);
+  const shiftRowLeft = PC_KEYBOARD_ROWS[5].slice(0, 11);
+  const shiftRowArrows = PC_KEYBOARD_ROWS[5].slice(11);
+  const bottomRowLeft = PC_KEYBOARD_ROWS[6].slice(0, 5);
+  const bottomRowArrows = PC_KEYBOARD_ROWS[6].slice(5);
+
   return (
     <View
       style={[
@@ -278,11 +272,29 @@ export function PCKeyboard({
         },
       ]}
     >
-      {PC_KEYBOARD_ROWS.map((row, rowIndex) => (
-        <View key={rowIndex} style={[styles.row, rowIndex === PC_KEYBOARD_ROWS.length - 1 && { marginBottom: 0 }]}>
-          {row.map(renderKey)}
+      {upperRows.map((row, rowIndex) => (
+        <View key={rowIndex} style={styles.row}>
+          {row.map((item) => renderKey(item, rowIndex <= 1))}
         </View>
       ))}
+      <View style={styles.bottomSplitRow}>
+        <View style={styles.bottomLeftBlock}>
+          <View style={styles.row}>
+            {shiftRowLeft.map((item) => renderKey(item, false))}
+          </View>
+          <View style={[styles.row, { marginBottom: 0 }]}>
+            {bottomRowLeft.map((item) => renderKey(item, false))}
+          </View>
+        </View>
+        <View style={styles.bottomRightArrowsBlock}>
+          <View style={styles.row}>
+            {shiftRowArrows.map((item) => renderKey(item, false))}
+          </View>
+          <View style={[styles.row, { marginBottom: 0 }]}>
+            {bottomRowArrows.map((item) => renderKey(item, false))}
+          </View>
+        </View>
+      </View>
     </View>
   );
 }
@@ -299,6 +311,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 5,
+  },
+  bottomSplitRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  bottomLeftBlock: {
+    flex: 11.35,
+  },
+  bottomRightArrowsBlock: {
+    flex: 3,
   },
   keycap: {
     marginHorizontal: 1.5,

@@ -28,6 +28,10 @@ class RemoteNotificationCleanupService : Service() {
         private const val EXTRA_BODY = "extra_body"
         private const val EXTRA_PC_IP = "extra_pc_ip"
         private const val ACTION_STOP = "com.adnane46.PCController.STOP_SESSION"
+        private const val SYNC_PREFS_NAME = "remote_pc_sync_state"
+        private const val PREF_PC_NAME = "active_pc_name"
+        private const val PREF_PC_IP = "active_pc_ip"
+        private const val PREF_WANT_FGS = "want_foreground_service"
 
         @Volatile
         private var isAppInForeground = true
@@ -39,6 +43,10 @@ class RemoteNotificationCleanupService : Service() {
         private var activePollConnection: HttpURLConnection? = null
         @Volatile
         var lastSyncError: String? = null
+        @Volatile
+        var lastPollSuccessAt: Long = 0L
+        @Volatile
+        var pollSuccessCount: Long = 0L
 
         @Volatile
         private var activePcName: String? = null
@@ -54,6 +62,41 @@ class RemoteNotificationCleanupService : Service() {
         @Volatile
         private var activeServiceRef: WeakReference<RemoteNotificationCleanupService>? = null
 
+        fun isServiceRunning(): Boolean = activeServiceRef?.get() != null
+        fun isPollActive(): Boolean = isPolling && pollThread?.isAlive == true
+        fun getActivePcIp(): String? = activePcIp
+
+        private fun persistSessionState(appContext: Context, pcName: String?, pcIp: String?, wantFgs: Boolean) {
+            try {
+                appContext.getSharedPreferences(SYNC_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(PREF_PC_NAME, pcName)
+                    .putString(PREF_PC_IP, pcIp)
+                    .putBoolean(PREF_WANT_FGS, wantFgs)
+                    .apply()
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun restoreSessionStateIfNeeded(appContext: Context) {
+            if (!activePcIp.isNullOrBlank() && wantForegroundService) return
+            try {
+                val prefs = appContext.getSharedPreferences(SYNC_PREFS_NAME, Context.MODE_PRIVATE)
+                val savedWant = prefs.getBoolean(PREF_WANT_FGS, false)
+                val savedIp = prefs.getString(PREF_PC_IP, null)
+                val savedName = prefs.getString(PREF_PC_NAME, null)
+                if (savedWant && !savedIp.isNullOrBlank()) {
+                    wantForegroundService = true
+                    activePcIp = savedIp
+                    activePcName = savedName?.takeIf { it.isNotBlank() }
+                    val safeName = activePcName ?: "PC"
+                    activeTitle = "Connected to $safeName"
+                    activeBody = savedIp
+                }
+            } catch (_: Exception) {
+            }
+        }
+
         @Synchronized
         fun startConnectedSession(appContext: Context, pcName: String?, pcIp: String?) {
             val cleanIp = pcIp?.takeIf { it.isNotBlank() }
@@ -68,6 +111,7 @@ class RemoteNotificationCleanupService : Service() {
             activeTitle = "Connected to $safeName"
             activeBody = cleanIp
             wantForegroundService = true
+            persistSessionState(appContext, activePcName, cleanIp, true)
 
             RemoteNotificationModule.ensureChannels(appContext)
 
@@ -90,10 +134,17 @@ class RemoteNotificationCleanupService : Service() {
                 putExtra(EXTRA_BODY, activeBody)
                 putExtra(EXTRA_PC_IP, cleanIp)
             }
-            try {
-                ContextCompat.startForegroundService(appContext, intent)
-            } catch (e: Exception) {
-                lastSyncError = "FGS start failed: ${e.message}"
+            val canStartFgsNow = isAppInForeground || RemoteNotificationModule.isIgnoringBatteryOptimizationsInternal(appContext)
+            if (canStartFgsNow) {
+                try {
+                    ContextCompat.startForegroundService(appContext, intent)
+                } catch (e: Exception) {
+                    lastSyncError = "FGS start failed: ${e.message}"
+                    startBackgroundPoll(appContext, cleanIp)
+                }
+            } else {
+                // Avoid ForegroundServiceStartNotAllowedException on Android 12+ if service was killed while backgrounded
+                lastSyncError = "Service deferred until foreground or battery exemption"
                 startBackgroundPoll(appContext, cleanIp)
             }
         }
@@ -106,6 +157,9 @@ class RemoteNotificationCleanupService : Service() {
             activeBody = "Tap to open"
             wantForegroundService = false
             lastSyncError = null
+            lastPollSuccessAt = 0L
+            pollSuccessCount = 0L
+            persistSessionState(appContext, null, null, false)
             stopBackgroundPoll()
             val svc = activeServiceRef?.get()
             if (svc != null) {
@@ -176,21 +230,28 @@ class RemoteNotificationCleanupService : Service() {
                 while (isPolling) {
                     val reqStart = System.currentTimeMillis()
                     try {
-                        // Long-poll keeps TCP socket alive and delivers commands within milliseconds
-                        var command = fetchText("http://$pcIp:5000/poll?wait=15000", 4000, 20000, trackPoll = true)?.trim()
-                        if (command != null && command != "NONE" && command.isNotEmpty()) {
+                        // Shorter 4s long-poll avoids stale dead-socket stalls while keeping instant wakeup
+                        var command = fetchText("http://$pcIp:5000/poll?wait=4000", 2500, 6500, trackPoll = true)?.trim()
+                        if (command != null) {
                             lastSyncError = null
+                            lastPollSuccessAt = System.currentTimeMillis()
+                            pollSuccessCount += 1L
+                        }
+                        if (command != null && command != "NONE" && command.isNotEmpty()) {
                             var handled = 0
                             while (isPolling && !command.isNullOrBlank() && command != "NONE" && handled < 8) {
                                 handled++
-                                handlePollCommand(appContext, pcIp, command)
-                                command = fetchText("http://$pcIp:5000/poll", 3000, 3000, trackPoll = false)?.trim()
+                                try {
+                                    handlePollCommand(appContext, pcIp, command)
+                                } catch (cmdErr: Exception) {
+                                    lastSyncError = cmdErr.message ?: "Sync command error"
+                                }
+                                command = fetchText("http://$pcIp:5000/poll", 2500, 3000, trackPoll = false)?.trim()
                             }
                         } else {
-                            if (command != null) lastSyncError = null
                             // Fallback pace only if an older PC server ignores ?wait and returns immediately
                             val elapsed = System.currentTimeMillis() - reqStart
-                            if (elapsed < 800 && isPolling) {
+                            if (elapsed < 700 && isPolling) {
                                 Thread.sleep(1000)
                             }
                         }
@@ -199,7 +260,7 @@ class RemoteNotificationCleanupService : Service() {
                     } catch (e: Exception) {
                         lastSyncError = e.message ?: "Poll failed"
                         try {
-                            Thread.sleep(1500)
+                            Thread.sleep(1200)
                         } catch (_: InterruptedException) {
                             break
                         }
@@ -296,7 +357,7 @@ class RemoteNotificationCleanupService : Service() {
                 requestMethod = "GET"
                 useCaches = false
                 setRequestProperty("Cache-Control", "no-store, no-cache")
-                setRequestProperty("Connection", "keep-alive")
+                setRequestProperty("Connection", "close")
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
             }
@@ -311,6 +372,10 @@ class RemoteNotificationCleanupService : Service() {
             } finally {
                 if (trackPoll && activePollConnection === conn) {
                     activePollConnection = null
+                }
+                try {
+                    conn.disconnect()
+                } catch (_: Exception) {
                 }
             }
         }
@@ -333,7 +398,7 @@ class RemoteNotificationCleanupService : Service() {
         try {
             if (wifiLock == null) {
                 val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     WifiManager.WIFI_MODE_FULL_LOW_LATENCY
                 } else {
                     @Suppress("DEPRECATION")
@@ -372,6 +437,9 @@ class RemoteNotificationCleanupService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         activeServiceRef = WeakReference(this)
         RemoteNotificationModule.ensureChannels(this)
+        if (intent == null) {
+            restoreSessionStateIfNeeded(applicationContext)
+        }
 
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: activeTitle
         val body = intent?.getStringExtra(EXTRA_BODY) ?: activeBody
@@ -383,7 +451,13 @@ class RemoteNotificationCleanupService : Service() {
         } else {
             0
         }
-        ServiceCompat.startForeground(this, RemoteNotificationModule.NOTIFICATION_ID, notification, fgType)
+        try {
+            ServiceCompat.startForeground(this, RemoteNotificationModule.NOTIFICATION_ID, notification, fgType)
+        } catch (e: Exception) {
+            lastSyncError = "startForeground failed: ${e.message}"
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         if (intent?.action == ACTION_STOP || !wantForegroundService || pcIp.isNullOrBlank()) {
             releaseSyncLocks()
@@ -400,6 +474,7 @@ class RemoteNotificationCleanupService : Service() {
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         wantForegroundService = false
+        persistSessionState(applicationContext, activePcName, activePcIp, false)
         releaseSyncLocks()
         stopBackgroundPoll()
         try {
@@ -414,6 +489,7 @@ class RemoteNotificationCleanupService : Service() {
         wantForegroundService = false
         activePcName = null
         activePcIp = null
+        persistSessionState(applicationContext, null, null, false)
         releaseSyncLocks()
         stopBackgroundPoll()
         try {

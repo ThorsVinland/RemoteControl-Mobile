@@ -6,6 +6,29 @@ export interface SyncEventPayload {
   text?: string;
 }
 
+export interface PermissionItem {
+  id: string;
+  title: string;
+  description: string;
+  granted: boolean;
+  actionType:
+    | 'runtime_permission'
+    | 'notification_settings'
+    | 'battery_optimization'
+    | 'background_data'
+    | 'app_settings';
+  manifestPermission: string | null;
+}
+
+export interface SyncDiagnostics {
+  serviceRunning: boolean;
+  pollRunning: boolean;
+  pcIp: string | null;
+  pollCount: number;
+  lastPollAgeMs: number;
+  lastError: string | null;
+}
+
 interface RemoteNotificationNative {
   prepare?: () => void;
   setSession?: (pcName: string | null, pcIp: string | null) => void;
@@ -14,6 +37,11 @@ interface RemoteNotificationNative {
   dismiss?: () => void;
   isIgnoringBatteryOptimizations?: () => Promise<boolean>;
   requestIgnoreBatteryOptimizations?: () => void;
+  getPermissionsStatus?: () => Promise<PermissionItem[]>;
+  getSyncDiagnostics?: () => Promise<SyncDiagnostics>;
+  openNotificationSettings?: () => void;
+  openBackgroundDataSettings?: () => void;
+  openAppSettings?: () => void;
 }
 
 const getNativeModule = (): RemoteNotificationNative | undefined =>
@@ -106,6 +134,88 @@ export const NotificationService = {
     if (Platform.OS !== 'android') return;
     try {
       getNativeModule()?.requestIgnoreBatteryOptimizations?.();
+    } catch {}
+  },
+
+  async getPermissionsStatus(): Promise<PermissionItem[]> {
+    if (Platform.OS !== 'android') return [];
+    try {
+      const fn = getNativeModule()?.getPermissionsStatus;
+      if (!fn) return [];
+      return await fn();
+    } catch {
+      return [];
+    }
+  },
+
+  async requestPermissionItem(item: PermissionItem): Promise<void> {
+    if (Platform.OS !== 'android') return;
+    const native = getNativeModule();
+    try {
+      if (item.actionType === 'battery_optimization') {
+        native?.requestIgnoreBatteryOptimizations?.();
+        return;
+      }
+      if (item.actionType === 'notification_settings') {
+        native?.openNotificationSettings?.();
+        return;
+      }
+      if (item.actionType === 'background_data') {
+        native?.openBackgroundDataSettings?.();
+        return;
+      }
+      if (item.actionType === 'app_settings') {
+        native?.openAppSettings?.();
+        return;
+      }
+
+      if (item.actionType === 'runtime_permission' && item.manifestPermission) {
+        if (item.id === 'storage' && Number(Platform.Version) < 29) {
+          const res = await PermissionsAndroid.requestMultiple([
+            PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
+            PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
+          ]);
+          const ok =
+            res[PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE] === PermissionsAndroid.RESULTS.GRANTED &&
+            res[PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE] === PermissionsAndroid.RESULTS.GRANTED;
+          if (!ok) {
+            native?.openAppSettings?.();
+          }
+          return;
+        }
+
+        const result = await PermissionsAndroid.request(item.manifestPermission as any);
+        if (result !== PermissionsAndroid.RESULTS.GRANTED) {
+          if (item.id === 'notifications') {
+            native?.openNotificationSettings?.();
+          } else if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+            native?.openAppSettings?.();
+          }
+        }
+        return;
+      }
+
+      native?.openAppSettings?.();
+    } catch {
+      native?.openAppSettings?.();
+    }
+  },
+
+  async getSyncDiagnostics(): Promise<SyncDiagnostics | null> {
+    if (Platform.OS !== 'android') return null;
+    try {
+      const fn = getNativeModule()?.getSyncDiagnostics;
+      if (!fn) return null;
+      return await fn();
+    } catch {
+      return null;
+    }
+  },
+
+  openAppSettings(): void {
+    if (Platform.OS !== 'android') return;
+    try {
+      getNativeModule()?.openAppSettings?.();
     } catch {}
   },
 };

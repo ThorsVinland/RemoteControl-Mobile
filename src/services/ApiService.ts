@@ -18,6 +18,7 @@ export class ApiService {
         signal: controller.signal,
         headers: {
           'Cache-Control': 'no-cache',
+          'Connection': 'close',
         },
       });
 

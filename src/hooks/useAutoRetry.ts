@@ -42,14 +42,26 @@ export function useAutoRetry() {
   }, [checkConnection]);
 
   useEffect(() => {
+    let resumeTimer: ReturnType<typeof setTimeout> | null = null;
     const sub = AppState.addEventListener('change', (nextState) => {
       const prev = appStateRef.current;
       appStateRef.current = nextState;
+      if (resumeTimer) {
+        clearTimeout(resumeTimer);
+        resumeTimer = null;
+      }
       if (prev !== 'active' && nextState === 'active' && connectedPC) {
-        checkConnection();
+        resumeTimer = setTimeout(() => {
+          if (appStateRef.current === 'active') {
+            checkConnection();
+          }
+        }, 250);
       }
     });
-    return () => sub.remove();
+    return () => {
+      if (resumeTimer) clearTimeout(resumeTimer);
+      sub.remove();
+    };
   }, [connectedPC, checkConnection]);
 
   // Live ping every 2.5s while app is active, or fast retry every 1.5s when disconnected

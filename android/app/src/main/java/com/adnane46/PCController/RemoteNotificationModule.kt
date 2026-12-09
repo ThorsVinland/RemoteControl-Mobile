@@ -1,6 +1,7 @@
 package com.adnane46.PCController
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,6 +13,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -69,12 +71,26 @@ class RemoteNotificationModule(private val reactContext: ReactApplicationContext
 
         fun hasNotificationPermission(context: Context): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                return ContextCompat.checkSelfPermission(
+                val postGranted = ContextCompat.checkSelfPermission(
                     context,
                     Manifest.permission.POST_NOTIFICATIONS
                 ) == PackageManager.PERMISSION_GRANTED
+                if (!postGranted) return false
             }
             return NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }
+
+        fun isIgnoringBatteryOptimizationsInternal(context: Context): Boolean {
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                    pm.isIgnoringBatteryOptimizations(context.packageName)
+                } else {
+                    true
+                }
+            } catch (_: Exception) {
+                false
+            }
         }
 
         fun ensureChannels(context: Context) {
@@ -281,15 +297,228 @@ class RemoteNotificationModule(private val reactContext: ReactApplicationContext
 
     @ReactMethod
     fun isIgnoringBatteryOptimizations(promise: Promise) {
+        promise.resolve(isIgnoringBatteryOptimizationsInternal(reactContext))
+    }
+
+    @ReactMethod
+    fun getPermissionsStatus(promise: Promise) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val pm = reactContext.getSystemService(Context.POWER_SERVICE) as PowerManager
-                promise.resolve(pm.isIgnoringBatteryOptimizations(reactContext.packageName))
-            } else {
-                promise.resolve(true)
+            val list = Arguments.createArray()
+
+            fun addEntry(
+                id: String,
+                title: String,
+                description: String,
+                granted: Boolean,
+                actionType: String,
+                manifestPermission: String? = null
+            ) {
+                list.pushMap(Arguments.createMap().apply {
+                    putString("id", id)
+                    putString("title", title)
+                    putString("description", description)
+                    putBoolean("granted", granted)
+                    putString("actionType", actionType)
+                    if (manifestPermission != null) {
+                        putString("manifestPermission", manifestPermission)
+                    } else {
+                        putNull("manifestPermission")
+                    }
+                })
             }
+
+            // 1. Notifications
+            val notifGranted = hasNotificationPermission(reactContext)
+            addEntry(
+                id = "notifications",
+                title = "Notifications",
+                description = "Receive alerts when files or text arrive from PC",
+                granted = notifGranted,
+                actionType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(reactContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) "runtime_permission" else "notification_settings",
+                manifestPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null
+            )
+
+            // 2. Battery Optimization (Unrestricted)
+            addEntry(
+                id = "battery_optimization",
+                title = "Unrestricted Battery",
+                description = "Keep background sync & low ping when switching apps",
+                granted = isIgnoringBatteryOptimizationsInternal(reactContext),
+                actionType = "battery_optimization"
+            )
+
+            // 3. Background Activity (Android P+ App Info -> Battery -> Unrestricted)
+            val bgAllowed: Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                try {
+                    val am = reactContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                    val restricted = am.isBackgroundRestricted
+                    !restricted
+                } catch (_: Exception) {
+                    true
+                }
+            } else {
+                true
+            }
+            addEntry(
+                id = "background_activity",
+                title = "Background Activity",
+                description = "Prevent Android from restricting background execution",
+                granted = bgAllowed,
+                actionType = "app_settings"
+            )
+
+            // 4. Background Data / Data Saver
+            val bgDataAllowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try {
+                    val cm = reactContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    cm.restrictBackgroundStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+                } catch (_: Exception) {
+                    true
+                }
+            } else {
+                true
+            }
+            addEntry(
+                id = "background_data",
+                title = "Background Network",
+                description = "Allow sync traffic when Data Saver is enabled",
+                granted = bgDataAllowed,
+                actionType = "background_data"
+            )
+
+            // 5. Location (for local Wi-Fi scan)
+            val locationGranted = ContextCompat.checkSelfPermission(
+                reactContext,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
+                reactContext,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            addEntry(
+                id = "location",
+                title = "Location (Network Scan)",
+                description = "Scan local Wi-Fi subnet for available PCs",
+                granted = locationGranted,
+                actionType = "runtime_permission",
+                manifestPermission = Manifest.permission.ACCESS_FINE_LOCATION
+            )
+
+            // 6. Camera (QR Scanner)
+            val cameraGranted = ContextCompat.checkSelfPermission(
+                reactContext,
+                Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
+            addEntry(
+                id = "camera",
+                title = "Camera (QR Scanner)",
+                description = "Scan pairing QR codes from the PC application",
+                granted = cameraGranted,
+                actionType = "runtime_permission",
+                manifestPermission = Manifest.permission.CAMERA
+            )
+
+            // 7. Storage / Files (Android <= 12 uses runtime storage permission; Android 13+ uses MediaStore & Photo Picker)
+            val storageGranted = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> true
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ContextCompat.checkSelfPermission(
+                    reactContext,
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                ) == PackageManager.PERMISSION_GRANTED
+                else -> ContextCompat.checkSelfPermission(
+                    reactContext,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                ) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(
+                    reactContext,
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+            addEntry(
+                id = "storage",
+                title = "Files & Media",
+                description = "Save received files and pick media to send to PC",
+                granted = storageGranted,
+                actionType = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) "runtime_permission" else "app_settings",
+                manifestPermission = when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> null
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> Manifest.permission.READ_EXTERNAL_STORAGE
+                    else -> Manifest.permission.WRITE_EXTERNAL_STORAGE
+                }
+            )
+
+            promise.resolve(list)
+        } catch (e: Exception) {
+            promise.reject("PERMISSIONS_CHECK_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun getSyncDiagnostics(promise: Promise) {
+        try {
+            val lastAt = RemoteNotificationCleanupService.lastPollSuccessAt
+            val lastAge = if (lastAt > 0L) (System.currentTimeMillis() - lastAt) else -1L
+            val map = Arguments.createMap().apply {
+                putBoolean("serviceRunning", RemoteNotificationCleanupService.isServiceRunning())
+                putBoolean("pollRunning", RemoteNotificationCleanupService.isPollActive())
+                val ip = RemoteNotificationCleanupService.getActivePcIp()
+                if (ip != null) putString("pcIp", ip) else putNull("pcIp")
+                putDouble("pollCount", RemoteNotificationCleanupService.pollSuccessCount.toDouble())
+                putDouble("lastPollAgeMs", lastAge.toDouble())
+                val err = RemoteNotificationCleanupService.lastSyncError
+                if (err != null) putString("lastError", err) else putNull("lastError")
+            }
+            promise.resolve(map)
+        } catch (e: Exception) {
+            promise.reject("DIAGNOSTICS_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun openNotificationSettings() {
+        try {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, reactContext.packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:${reactContext.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            reactContext.startActivity(intent)
         } catch (_: Exception) {
-            promise.resolve(false)
+            openAppSettings()
+        }
+    }
+
+    @ReactMethod
+    fun openBackgroundDataSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                val intent = Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS).apply {
+                    data = Uri.parse("package:${reactContext.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                reactContext.startActivity(intent)
+                return
+            } catch (_: Exception) {
+            }
+        }
+        openAppSettings()
+    }
+
+    @ReactMethod
+    fun openAppSettings() {
+        try {
+            val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${reactContext.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            reactContext.startActivity(details)
+        } catch (_: Exception) {
         }
     }
 
@@ -303,14 +532,7 @@ class RemoteNotificationModule(private val reactContext: ReactApplicationContext
                 }
                 reactContext.startActivity(intent)
             } catch (_: Exception) {
-                try {
-                    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.parse("package:${reactContext.packageName}")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    reactContext.startActivity(details)
-                } catch (_: Exception) {
-                }
+                openAppSettings()
             }
         }
     }

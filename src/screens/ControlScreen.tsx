@@ -96,13 +96,18 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
         if (!ignoring) {
           const prompted = await AsyncStorage.getItem('@battery_exempt_prompted');
           if (prompted !== 'true') {
-            await AsyncStorage.setItem('@battery_exempt_prompted', 'true');
             showAlert(
               'Background Sync',
-              'Allow unrestricted background usage?',
+              'Allow unrestricted battery so files and text arrive in the background.',
               [
                 { text: 'Later', style: 'cancel' },
-                { text: 'Allow', onPress: () => NotificationService.requestIgnoreBatteryOptimizations() },
+                {
+                  text: 'Allow',
+                  onPress: async () => {
+                    await AsyncStorage.setItem('@battery_exempt_prompted', 'true');
+                    NotificationService.requestIgnoreBatteryOptimizations();
+                  },
+                },
               ]
             );
           }

@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, ScrollView, Platform, TouchableOpacity, Switch, Linking, ToastAndroid, Alert } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TextInput, ScrollView, Platform, TouchableOpacity, Switch, Linking, ToastAndroid, Alert, AppState } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
 import { CommandButton } from '../components/CommandButton';
@@ -14,7 +15,7 @@ import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
 import { THEME_PRESETS } from '../theme/presets';
 import { FileTransferService } from '../services/FileTransferService';
-import { NotificationService } from '../services/NotificationService';
+import { NotificationService, PermissionItem, SyncDiagnostics } from '../services/NotificationService';
 
 const DESKTOP_DOWNLOAD_URL = 'https://github.com/ThorsVinland/RemoteControl-PC/releases/latest';
 
@@ -39,12 +40,33 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
 
   const [inputName, setInputName] = useState(deviceName);
   const [downloadFolderLabel, setDownloadFolderLabel] = useState('Downloads/RemotePC');
-  const [batteryUnrestricted, setBatteryUnrestricted] = useState(true);
+  const [permissions, setPermissions] = useState<PermissionItem[]>([]);
+  const [syncDiagnostics, setSyncDiagnostics] = useState<SyncDiagnostics | null>(null);
 
-  useEffect(() => {
+  const refreshSystemStatus = useCallback(async () => {
     FileTransferService.getDownloadFolderLabel().then(setDownloadFolderLabel).catch(() => {});
-    NotificationService.isIgnoringBatteryOptimizations().then(setBatteryUnrestricted).catch(() => {});
+    if (Platform.OS === 'android') {
+      NotificationService.getPermissionsStatus().then(setPermissions).catch(() => {});
+      NotificationService.getSyncDiagnostics().then(setSyncDiagnostics).catch(() => {});
+    }
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshSystemStatus();
+      const sub = AppState.addEventListener('change', (state) => {
+        if (state === 'active') {
+          refreshSystemStatus();
+        }
+      });
+      return () => sub.remove();
+    }, [refreshSystemStatus])
+  );
+
+  const missingPermissions = permissions.filter((p) => !p.granted);
+  const grantedPermissions = permissions.filter((p) => p.granted);
+  const batteryItem = permissions.find((p) => p.id === 'battery_optimization');
+  const batteryUnrestricted = batteryItem ? batteryItem.granted : true;
 
   useEffect(() => {
     setInputName(deviceName);
@@ -406,63 +428,262 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
           </View>
         </View>
 
-        {/* Background Service & Battery Optimization */}
+        {/* Permissions & Background Sync (Android) */}
         {Platform.OS === 'android' && (
-          <View
-            style={[
-              styles.sectionCard,
-              {
-                backgroundColor: colors.cardBackground,
-                borderColor: colors.cardBorder,
-                padding: spacing.md,
-                marginBottom: spacing.md,
-              },
-            ]}
-          >
-            <Text
+          <>
+            <View
               style={[
-                styles.sectionTitle,
+                styles.sectionCard,
                 {
-                  fontSize: typography.h3.fontSize,
-                  fontWeight: typography.h3.fontWeight,
-                  color: colors.text,
+                  backgroundColor: colors.cardBackground,
+                  borderColor: colors.cardBorder,
+                  padding: spacing.md,
                   marginBottom: spacing.md,
                 },
               ]}
             >
-              Background Sync Service
-            </Text>
-            <TouchableOpacity
-              onPress={() => {
-                NotificationService.requestIgnoreBatteryOptimizations();
-                setTimeout(() => {
-                  NotificationService.isIgnoringBatteryOptimizations().then(setBatteryUnrestricted).catch(() => {});
-                }, 1500);
-              }}
+              <View style={styles.permissionHeaderRow}>
+                <Text
+                  style={[
+                    styles.sectionTitle,
+                    {
+                      fontSize: typography.h3.fontSize,
+                      fontWeight: typography.h3.fontWeight,
+                      color: colors.text,
+                    },
+                  ]}
+                >
+                  Permissions
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View
+                    style={[
+                      styles.statusBadgePill,
+                      {
+                        backgroundColor:
+                          missingPermissions.length > 0
+                            ? `${colors.error}20`
+                            : `${colors.success}20`,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        color: missingPermissions.length > 0 ? colors.error : colors.success,
+                      }}
+                    >
+                      {missingPermissions.length > 0
+                        ? `${missingPermissions.length} Not Granted`
+                        : `${grantedPermissions.length} Granted`}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={refreshSystemStatus}
+                    style={[styles.refreshIconBtn, { backgroundColor: colors.surfaceVariant }]}
+                    activeOpacity={0.7}
+                  >
+                    <Feather name="refresh-cw" size={14} color={colors.text} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {missingPermissions.length > 0 && (
+                <View style={{ marginTop: spacing.sm }}>
+                  <Text style={[styles.permGroupLabel, { color: colors.error }]}>
+                    NOT GRANTED ({missingPermissions.length})
+                  </Text>
+                  {missingPermissions.map((item) => (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.permRow,
+                        {
+                          backgroundColor: colors.surfaceVariant,
+                          borderColor: `${colors.error}44`,
+                        },
+                      ]}
+                    >
+                      <View style={styles.permInfoWrap}>
+                        <View style={styles.permTitleRow}>
+                          <Feather name="alert-circle" size={14} color={colors.error} />
+                          <Text style={[styles.permTitle, { color: colors.text }]}>{item.title}</Text>
+                        </View>
+                        <Text style={[styles.permDesc, { color: colors.textSecondary }]} numberOfLines={2}>
+                          {item.description}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={async () => {
+                          await NotificationService.requestPermissionItem(item);
+                          refreshSystemStatus();
+                          setTimeout(refreshSystemStatus, 600);
+                        }}
+                        style={[styles.grantBtn, { backgroundColor: colors.scanButton }]}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={styles.grantBtnText}>Grant</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {grantedPermissions.length > 0 && (
+                <View style={{ marginTop: spacing.sm }}>
+                  <Text style={[styles.permGroupLabel, { color: colors.success }]}>
+                    GRANTED ({grantedPermissions.length})
+                  </Text>
+                  {grantedPermissions.map((item) => (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.permRow,
+                        {
+                          backgroundColor: colors.surfaceVariant,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.permInfoWrap}>
+                        <View style={styles.permTitleRow}>
+                          <Feather name="check-circle" size={14} color={colors.success} />
+                          <Text style={[styles.permTitle, { color: colors.text }]}>{item.title}</Text>
+                        </View>
+                        <Text style={[styles.permDesc, { color: colors.textSecondary }]} numberOfLines={2}>
+                          {item.description}
+                        </Text>
+                      </View>
+                      <View style={[styles.grantedPill, { backgroundColor: `${colors.success}20` }]}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.success }}>
+                          Granted
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              <TouchableOpacity
+                onPress={() => NotificationService.openAppSettings()}
+                style={[
+                  styles.themeButton,
+                  {
+                    backgroundColor: colors.surfaceVariant,
+                    borderColor: colors.border,
+                    borderWidth: 1,
+                    borderRadius: 8,
+                    paddingVertical: spacing.sm,
+                    marginTop: spacing.sm,
+                  },
+                ]}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.themeButtonText,
+                    {
+                      fontSize: typography.button.fontSize,
+                      fontWeight: typography.button.fontWeight,
+                      color: colors.text,
+                    },
+                  ]}
+                >
+                  Open App System Settings
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View
               style={[
-                styles.themeButton,
+                styles.sectionCard,
                 {
-                  backgroundColor: batteryUnrestricted ? colors.surfaceVariant : colors.scanButton,
-                  borderColor: colors.border,
-                  paddingVertical: spacing.sm,
+                  backgroundColor: colors.cardBackground,
+                  borderColor: colors.cardBorder,
+                  padding: spacing.md,
+                  marginBottom: spacing.md,
                 },
               ]}
-              activeOpacity={0.7}
             >
               <Text
                 style={[
-                  styles.themeButtonText,
+                  styles.sectionTitle,
                   {
-                    fontSize: typography.button.fontSize,
-                    fontWeight: typography.button.fontWeight,
-                    color: batteryUnrestricted ? colors.text : '#FFFFFF',
+                    fontSize: typography.h3.fontSize,
+                    fontWeight: typography.h3.fontWeight,
+                    color: colors.text,
+                    marginBottom: spacing.sm,
                   },
                 ]}
               >
-                {batteryUnrestricted ? 'Unrestricted Enabled ✓' : 'Allow Unrestricted Background Sync'}
+                Background Sync Service
               </Text>
-            </TouchableOpacity>
-          </View>
+
+              {syncDiagnostics && (
+                <View style={[styles.diagBox, { backgroundColor: colors.inputBackground, borderColor: colors.inputBorder }]}>
+                  <View style={styles.diagRow}>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>Service</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: syncDiagnostics.serviceRunning ? colors.success : colors.textSecondary }}>
+                      {syncDiagnostics.serviceRunning ? 'Active' : 'Standby'}
+                    </Text>
+                  </View>
+                  <View style={styles.diagRow}>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>Background Polling</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: syncDiagnostics.pollRunning ? colors.success : colors.textSecondary }}>
+                      {syncDiagnostics.pollRunning
+                        ? `Running (${syncDiagnostics.pollCount} polls)`
+                        : 'Idle'}
+                    </Text>
+                  </View>
+                  {syncDiagnostics.lastPollAgeMs >= 0 && (
+                    <View style={styles.diagRow}>
+                      <Text style={{ fontSize: 12, color: colors.textSecondary }}>Last Poll</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: colors.text }}>
+                        {Math.round(syncDiagnostics.lastPollAgeMs / 1000)}s ago
+                      </Text>
+                    </View>
+                  )}
+                  {syncDiagnostics.lastError ? (
+                    <Text style={{ fontSize: 11.5, color: colors.error, marginTop: 4 }}>
+                      Last error: {syncDiagnostics.lastError}
+                    </Text>
+                  ) : null}
+                </View>
+              )}
+
+              <TouchableOpacity
+                onPress={() => {
+                  NotificationService.requestIgnoreBatteryOptimizations();
+                  setTimeout(refreshSystemStatus, 1200);
+                }}
+                style={[
+                  styles.themeButton,
+                  {
+                    backgroundColor: batteryUnrestricted ? colors.surfaceVariant : colors.scanButton,
+                    borderColor: colors.border,
+                    borderRadius: 8,
+                    paddingVertical: spacing.sm,
+                    marginTop: spacing.sm,
+                  },
+                ]}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.themeButtonText,
+                    {
+                      fontSize: typography.button.fontSize,
+                      fontWeight: typography.button.fontWeight,
+                      color: batteryUnrestricted ? colors.text : '#FFFFFF',
+                    },
+                  ]}
+                >
+                  {batteryUnrestricted ? 'Unrestricted Battery Enabled ✓' : 'Allow Unrestricted Battery'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </>
         )}
 
         {/* Desktop Application Section */}
@@ -637,6 +858,85 @@ const styles = StyleSheet.create({
   infoText: {},
   stepText: {
     marginVertical: 2,
+  },
+  permissionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  statusBadgePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  refreshIconBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  permGroupLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    marginBottom: 6,
+  },
+  permRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 8,
+    gap: 10,
+  },
+  permInfoWrap: {
+    flex: 1,
+  },
+  permTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 2,
+  },
+  permTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  permDesc: {
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  grantBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  grantBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  grantedPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  diagBox: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 4,
+  },
+  diagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
 });
 export default SettingsScreen;
