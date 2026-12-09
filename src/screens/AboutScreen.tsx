@@ -26,10 +26,10 @@ export function AboutScreen() {
         {/* App Title & Description */}
         <View style={styles.section}>
           <Text style={[styles.appTitle, { fontSize: typography.h1.fontSize, fontWeight: typography.h1.fontWeight, color: colors.text }]}>
-            PC Controller
+            Remote PC
           </Text>
           <Text style={[styles.description, { fontSize: typography.body.fontSize, color: colors.textSecondary, marginTop: spacing.sm }]}>
-            PC Controller allows you to control your computer directly from your phone over your local network. The application provides a simple and responsive interface for remote computer control.
+            Remote PC lets you control your Windows computer from your phone over local Wi-Fi, with live screen sharing, two-way file & clipboard transfer, full keyboard & shortcut control, and reliable background sync.
           </Text>
         </View>
 
@@ -42,16 +42,19 @@ export function AboutScreen() {
             </Text>
           </View>
           {[
-            'Mouse Control',
-            'Keyboard Input',
-            'Media Controls',
-            'Quick Actions',
-            'Clipboard Sync (Images & Text)',
-            'Local Network Connection'
+            'Mouse Trackpad & Touch Controls',
+            'Full PC Keyboard & Custom Shortcut Builder',
+            'Live Screen Sharing (MJPEG Stream)',
+            'Media, Volume & Quick App Launcher',
+            'Power Controls (Lock, Sleep, Restart, Shutdown, Wake-on-LAN)',
+            'Two-Way File Transfer with Custom Download Folder',
+            'Clipboard Sync (Text & Images to PC Clipboard)',
+            'Background Sync Service & Media Notification Controls',
+            'QR Code / PIN Pairing & Synced Color Themes'
           ].map((feature, index) => (
             <View key={index} style={[styles.featureItem, { marginTop: index === 0 ? spacing.sm : spacing.xs }]}>
-              <Feather name="check" size={14} color={colors.success} style={{ marginRight: spacing.sm }} />
-              <Text style={[styles.featureText, { fontSize: typography.body.fontSize, color: colors.text }]}>
+              <Feather name="check" size={14} color={colors.success} style={{ marginRight: spacing.sm, marginTop: 3 }} />
+              <Text style={[styles.featureText, { fontSize: typography.body.fontSize, color: colors.text, flex: 1 }]}>
                 {feature}
               </Text>
             </View>
@@ -67,11 +70,12 @@ export function AboutScreen() {
             </Text>
           </View>
           {[
-            'Phone and computer must be connected to the same Wi-Fi network.',
-            'The desktop server application must be running on the computer.'
+            'Phone and computer must be connected to the same local Wi-Fi network.',
+            'The Remote PC JavaFX desktop server must be running on Windows.',
+            'Allow Location, Notifications, and Unrestricted Battery on Android for network scanning and background sync.'
           ].map((requirement, index) => (
             <View key={index} style={[styles.requirementItem, { marginTop: index === 0 ? spacing.sm : spacing.xs }]}>
-              <Feather name="info" size={14} color={colors.textSecondary} style={{ marginRight: spacing.sm }} />
+              <Feather name="info" size={14} color={colors.textSecondary} style={{ marginRight: spacing.sm, marginTop: 3 }} />
               <Text style={[styles.requirementText, { fontSize: typography.body.fontSize, color: colors.textSecondary }]}>
                 {requirement}
               </Text>
@@ -88,7 +92,7 @@ export function AboutScreen() {
             </Text>
           </View>
           <Text style={[styles.privacyText, { fontSize: typography.body.fontSize, color: colors.textSecondary, marginTop: spacing.sm }]}>
-            PC Controller does not collect, store, or transmit personal data to external servers. Communication occurs directly between your phone and computer on your local network.
+            Remote PC does not collect, store, or transmit personal data to external servers. All communication occurs directly between your phone and computer on your local network.
           </Text>
         </View>
 
@@ -138,7 +142,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 12, borderWidth: 1 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center' },
   sectionTitle: {},
-  featureItem: { flexDirection: 'row', alignItems: 'center' },
+  featureItem: { flexDirection: 'row', alignItems: 'flex-start' },
   featureText: {},
   requirementItem: { flexDirection: 'row', alignItems: 'flex-start' },
   requirementText: { flex: 1 },

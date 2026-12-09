@@ -25,16 +25,21 @@ export function useKeepAlive() {
         const response = await fetch(`http://${connectedPC.ip}:5000/poll`);
         if (response.ok) {
           const command = await response.text();
+          const alertsEnabled = useStore.getState().incomingAlertsEnabled;
           if (command === 'PULL_FROM_PC') {
             await ClipboardSyncService.pullFromPc(connectedPC.ip);
           } else if (command === 'PUSH_TO_PC') {
             await ClipboardSyncService.pushToPc(connectedPC.ip);
           } else if (command === 'PULL_TEXT_FROM_PC') {
             const ok = await ClipboardSyncService.pullTextFromPc(connectedPC.ip);
-            showToast(ok ? 'Text received from PC' : 'No text on PC clipboard');
+            if (alertsEnabled) {
+              showToast(ok ? 'Text received from PC' : 'No text on PC clipboard');
+            }
           } else if (command === 'PULL_IMAGE_FROM_PC') {
             const ok = await ClipboardSyncService.pullImageFromPc(connectedPC.ip);
-            showToast(ok ? 'Image received from PC' : 'No image on PC clipboard');
+            if (alertsEnabled) {
+              showToast(ok ? 'Image received from PC' : 'No image on PC clipboard');
+            }
           } else if (command === 'PUSH_TEXT_TO_PC') {
             const ok = await ClipboardSyncService.pushTextToPc(connectedPC.ip);
             showToast(ok ? 'Text sent to PC' : 'No text in phone clipboard');
@@ -43,7 +48,7 @@ export function useKeepAlive() {
             showToast(ok ? 'Image sent to PC' : 'No image in phone clipboard');
           } else if (command === 'PULL_FILE_FROM_PC') {
             const res = await FileTransferService.downloadPendingFile(connectedPC.ip);
-            if (res.status === 'success') {
+            if (res.status === 'success' && alertsEnabled) {
               showToast(`Saved ${res.fileName || 'file'}`);
             }
           }

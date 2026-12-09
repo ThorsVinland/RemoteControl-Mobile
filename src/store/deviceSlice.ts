@@ -1,14 +1,17 @@
 import { StateCreator } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DeviceService } from '../services/DeviceService';
+import { NotificationService } from '../services/NotificationService';
 
 export interface DeviceSlice {
   uuid: string;
   deviceName: string;
   soundsEnabled: boolean;
+  incomingAlertsEnabled: boolean;
   setUUID: (uuid: string) => void;
   setDeviceName: (name: string) => Promise<void>;
   setSoundsEnabled: (value: boolean) => Promise<void>;
+  setIncomingAlertsEnabled: (value: boolean) => Promise<void>;
   setClipboardSyncEnabled: (value: boolean) => Promise<void>;
   clipboardSyncEnabled: boolean;
   initializeDevice: () => Promise<void>;
@@ -18,6 +21,7 @@ export const createDeviceSlice: StateCreator<DeviceSlice, [], [], DeviceSlice> =
   uuid: '',
   deviceName: 'My Phone',
   soundsEnabled: true,
+  incomingAlertsEnabled: true,
   clipboardSyncEnabled: false,
   setUUID: (uuid) => set({ uuid }),
   setDeviceName: async (name) => {
@@ -31,6 +35,15 @@ export const createDeviceSlice: StateCreator<DeviceSlice, [], [], DeviceSlice> =
       console.error('Failed to save sounds_enabled in AsyncStorage:', error);
     }
     set({ soundsEnabled: value });
+  },
+  setIncomingAlertsEnabled: async (value) => {
+    NotificationService.setIncomingAlertsEnabled(value);
+    try {
+      await AsyncStorage.setItem('incoming_alerts_enabled', value ? 'true' : 'false');
+    } catch (error) {
+      console.error('Failed to save incoming_alerts_enabled in AsyncStorage:', error);
+    }
+    set({ incomingAlertsEnabled: value });
   },
   setClipboardSyncEnabled: async (value) => {
     try {
@@ -54,6 +67,19 @@ export const createDeviceSlice: StateCreator<DeviceSlice, [], [], DeviceSlice> =
       console.error('Failed to read sounds_enabled from AsyncStorage:', error);
     }
 
+    let incomingAlertsEnabled = true;
+    try {
+      const storedAlerts = await AsyncStorage.getItem('incoming_alerts_enabled');
+      if (storedAlerts !== null) {
+        incomingAlertsEnabled = storedAlerts === 'true';
+      } else {
+        incomingAlertsEnabled = await NotificationService.isIncomingAlertsEnabled();
+      }
+    } catch (error) {
+      console.error('Failed to read incoming_alerts_enabled from AsyncStorage:', error);
+    }
+    NotificationService.setIncomingAlertsEnabled(incomingAlertsEnabled);
+
     let clipboardSyncEnabled = false;
     try {
       const storedClipboard = await AsyncStorage.getItem('clipboard_sync_enabled');
@@ -64,6 +90,6 @@ export const createDeviceSlice: StateCreator<DeviceSlice, [], [], DeviceSlice> =
       console.error('Failed to read clipboard_sync_enabled from AsyncStorage:', error);
     }
 
-    set({ uuid, deviceName, soundsEnabled, clipboardSyncEnabled });
+    set({ uuid, deviceName, soundsEnabled, incomingAlertsEnabled, clipboardSyncEnabled });
   },
 });

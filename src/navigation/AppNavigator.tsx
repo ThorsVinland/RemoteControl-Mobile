@@ -10,12 +10,16 @@ import { ScreenShareScreen } from '../screens/ScreenShareScreen'
 import { AboutScreen } from '../screens/AboutScreen';
 import { ThemeScreen } from '../screens/ThemeScreen';
 import { ScannerScreen } from '../screens/ScannerScreen';
+import { PermissionsScreen } from '../screens/PermissionsScreen';
+import { NotificationsScreen } from '../screens/NotificationsScreen';
 
 export type RootStackParamList = {
   Home: undefined;
   Scanner: undefined;
   Control: undefined;
   Settings: undefined;
+  Permissions: undefined;
+  Notifications: undefined;
   Theme: undefined;
   ScreenShare: { ip: string, pcName: string };
   About: undefined;
@@ -88,6 +92,20 @@ export function AppNavigator() {
           component={SettingsScreen}
           options={{
             title: 'Settings',
+          }}
+        />
+        <Stack.Screen
+          name="Permissions"
+          component={PermissionsScreen}
+          options={{
+            title: 'Permissions',
+          }}
+        />
+        <Stack.Screen
+          name="Notifications"
+          component={NotificationsScreen}
+          options={{
+            title: 'Notifications',
           }}
         />
         <Stack.Screen

@@ -27,6 +27,7 @@ interface FileTransferNative {
   clearReceivedFiles?: () => Promise<boolean>;
   openFile?: (uri: string, mimeType?: string | null) => Promise<boolean>;
   consumePendingClipboardText?: () => Promise<string | null>;
+  prepareClipboardImage?: (uriString: string) => Promise<string>;
 }
 
 const getNative = (): FileTransferNative | undefined =>
@@ -152,5 +153,11 @@ export const FileTransferService = {
     const native = getNative();
     if (!native?.consumePendingClipboardText) return null;
     return native.consumePendingClipboardText();
+  },
+
+  async prepareClipboardImage(uri: string): Promise<string | null> {
+    const native = getNative();
+    if (!native?.prepareClipboardImage) return null;
+    return native.prepareClipboardImage(uri);
   },
 };

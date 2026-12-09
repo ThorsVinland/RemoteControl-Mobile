@@ -49,6 +49,27 @@ class RemoteNotificationModule(private val reactContext: ReactApplicationContext
         const val ALERT_CHANNEL_ID = "remote_pc_received_alerts"
         const val NOTIFICATION_ID = 5001
         const val SYNC_EVENT = "RemotePCSyncEvent"
+        private const val SYNC_PREFS_NAME = "remote_pc_sync_state"
+        private const val PREF_INCOMING_ALERTS_ENABLED = "incoming_alerts_enabled"
+
+        fun isIncomingAlertsEnabledInternal(context: Context): Boolean {
+            return try {
+                context.getSharedPreferences(SYNC_PREFS_NAME, Context.MODE_PRIVATE)
+                    .getBoolean(PREF_INCOMING_ALERTS_ENABLED, true)
+            } catch (_: Exception) {
+                true
+            }
+        }
+
+        fun setIncomingAlertsEnabledInternal(context: Context, enabled: Boolean) {
+            try {
+                context.getSharedPreferences(SYNC_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(PREF_INCOMING_ALERTS_ENABLED, enabled)
+                    .apply()
+            } catch (_: Exception) {
+            }
+        }
 
         private val alertNotificationSeq = AtomicInteger(6000)
         @Volatile
@@ -293,6 +314,16 @@ class RemoteNotificationModule(private val reactContext: ReactApplicationContext
     @ReactMethod
     fun dismiss() {
         RemoteNotificationCleanupService.dismissIdleNotification(reactContext.applicationContext)
+    }
+
+    @ReactMethod
+    fun setIncomingAlertsEnabled(enabled: Boolean) {
+        setIncomingAlertsEnabledInternal(reactContext.applicationContext, enabled)
+    }
+
+    @ReactMethod
+    fun isIncomingAlertsEnabled(promise: Promise) {
+        promise.resolve(isIncomingAlertsEnabledInternal(reactContext.applicationContext))
     }
 
     @ReactMethod

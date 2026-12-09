@@ -2,10 +2,14 @@ package com.adnane46.PCController
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.util.Base64
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.BaseActivityEventListener
@@ -14,6 +18,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -212,6 +217,75 @@ class FileTransferModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod
     fun consumePendingClipboardText(promise: Promise) {
         promise.resolve(FileTransferHelper.consumePendingClipboardText(reactContext))
+    }
+
+    @ReactMethod
+    fun prepareClipboardImage(uriString: String, promise: Promise) {
+        Thread {
+            var bitmap: Bitmap? = null
+            try {
+                val uri = Uri.parse(uriString)
+                val maxDimension = 1920
+
+                bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val source = ImageDecoder.createSource(reactContext.contentResolver, uri)
+                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        val w = info.size.width
+                        val h = info.size.height
+                        if (w > maxDimension || h > maxDimension) {
+                            val scale = minOf(maxDimension.toFloat() / w, maxDimension.toFloat() / h)
+                            decoder.setTargetSize(
+                                (w * scale).toInt().coerceAtLeast(1),
+                                (h * scale).toInt().coerceAtLeast(1)
+                            )
+                        }
+                    }
+                } else {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    reactContext.contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, bounds)
+                    }
+                    var sampleSize = 1
+                    while (bounds.outWidth / sampleSize > maxDimension || bounds.outHeight / sampleSize > maxDimension) {
+                        sampleSize *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                    val decoded = reactContext.contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, opts)
+                    } ?: throw IllegalStateException("Could not decode selected image")
+                    if (decoded.width > maxDimension || decoded.height > maxDimension) {
+                        val scale = minOf(maxDimension.toFloat() / decoded.width, maxDimension.toFloat() / decoded.height)
+                        val scaled = Bitmap.createScaledBitmap(
+                            decoded,
+                            (decoded.width * scale).toInt().coerceAtLeast(1),
+                            (decoded.height * scale).toInt().coerceAtLeast(1),
+                            true
+                        )
+                        if (scaled !== decoded) decoded.recycle()
+                        scaled
+                    } else {
+                        decoded
+                    }
+                }
+
+                val baos = ByteArrayOutputStream()
+                if (bitmap.hasAlpha()) {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
+                } else {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 88, baos)
+                }
+                val encoded = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                promise.resolve(encoded)
+            } catch (e: Exception) {
+                promise.reject("PREPARE_IMAGE_ERROR", e.message, e)
+            } finally {
+                try {
+                    bitmap?.recycle()
+                } catch (_: Exception) {
+                }
+            }
+        }.start()
     }
 
     private fun uploadFileUri(pcIp: String, uri: Uri, promise: Promise) {

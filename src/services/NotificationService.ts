@@ -42,6 +42,8 @@ interface RemoteNotificationNative {
   openNotificationSettings?: () => void;
   openBackgroundDataSettings?: () => void;
   openAppSettings?: () => void;
+  setIncomingAlertsEnabled?: (enabled: boolean) => void;
+  isIncomingAlertsEnabled?: () => Promise<boolean>;
 }
 
 const getNativeModule = (): RemoteNotificationNative | undefined =>
@@ -217,5 +219,30 @@ export const NotificationService = {
     try {
       getNativeModule()?.openAppSettings?.();
     } catch {}
+  },
+
+  openNotificationSettings(): void {
+    if (Platform.OS !== 'android') return;
+    try {
+      getNativeModule()?.openNotificationSettings?.();
+    } catch {}
+  },
+
+  setIncomingAlertsEnabled(enabled: boolean): void {
+    if (Platform.OS !== 'android') return;
+    try {
+      getNativeModule()?.setIncomingAlertsEnabled?.(enabled);
+    } catch {}
+  },
+
+  async isIncomingAlertsEnabled(): Promise<boolean> {
+    if (Platform.OS !== 'android') return true;
+    try {
+      const fn = getNativeModule()?.isIncomingAlertsEnabled;
+      if (!fn) return true;
+      return await fn();
+    } catch {
+      return true;
+    }
   },
 };

@@ -1,6 +1,7 @@
 import React from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet, Platform, ViewStyle, TextStyle } from 'react-native';
+import { Modal, View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { useTheme } from '../theme';
+import { getContrastColor } from '../utils/colors';
 
 export interface AlertButton {
   text: string;
@@ -20,6 +21,8 @@ export function CustomAlert({ visible, title, message, buttons, onRequestClose }
   const { colors, typography, spacing, shadows } = useTheme();
 
   if (!visible) return null;
+
+  const stackVertically = buttons.length > 2;
 
   return (
     <Modal
@@ -45,21 +48,29 @@ export function CustomAlert({ visible, title, message, buttons, onRequestClose }
           <Text style={[styles.message, { color: colors.textSecondary, fontSize: typography.body.fontSize }]}>
             {message}
           </Text>
-          <View style={styles.buttonContainer}>
+          <View style={stackVertically ? styles.buttonStack : styles.buttonContainer}>
             {buttons.map((btn, index) => {
               let btnBgColor: string = colors.apps;
-              let textColor: string = colors.surface;
+              let textColor: string = getContrastColor(colors.apps);
               if (btn.style === 'cancel') {
                 btnBgColor = colors.surfaceVariant;
                 textColor = colors.text;
               } else if (btn.style === 'destructive') {
                 btnBgColor = colors.power;
+                textColor = getContrastColor(colors.power);
               }
 
               return (
                 <TouchableOpacity
                   key={index}
-                  style={[styles.button, { backgroundColor: btnBgColor, marginLeft: index > 0 ? spacing.sm : 0 }]}
+                  style={[
+                    stackVertically ? styles.stackedButton : styles.button,
+                    {
+                      backgroundColor: btnBgColor,
+                      marginLeft: !stackVertically && index > 0 ? spacing.sm : 0,
+                      marginTop: stackVertically && index > 0 ? 8 : 0,
+                    },
+                  ]}
                   onPress={btn.onPress}
                   activeOpacity={0.7}
                 >
@@ -101,10 +112,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
   },
+  buttonStack: {
+    flexDirection: 'column',
+  },
   button: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stackedButton: {
+    width: '100%',
+    paddingVertical: 12,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -36,6 +36,62 @@ const TOUCHPAD_SENSITIVITY = 1.6;
 
 type FeatherName = React.ComponentProps<typeof Feather>['name'];
 
+const SectionLabel = ({
+  title,
+  icon,
+  color,
+}: {
+  title: string;
+  icon?: FeatherName;
+  color: string;
+}) => (
+  <View style={styles.sectionLabelRow}>
+    {icon ? <Feather name={icon} size={13} color={color} style={{ marginRight: 6 }} /> : null}
+    <Text style={[styles.sectionLabelText, { color }]}>{title.toUpperCase()}</Text>
+  </View>
+);
+
+const IconTrackButton = ({
+  icon,
+  onPress,
+  onPressIn,
+  onPressOut,
+  disabled,
+  active,
+  filled,
+  activeColor,
+  inactiveColor,
+  size = 24,
+}: {
+  icon: FeatherName;
+  onPress?: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
+  disabled?: boolean;
+  active?: boolean;
+  filled?: boolean;
+  activeColor: string;
+  inactiveColor: string;
+  size?: number;
+}) => (
+  <TouchableOpacity
+    onPress={onPress}
+    onPressIn={onPressIn}
+    onPressOut={onPressOut}
+    disabled={disabled}
+    activeOpacity={0.6}
+    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+    style={styles.iconTrackBtn}
+  >
+    <Feather
+      name={icon}
+      size={size}
+      color={active ? activeColor : inactiveColor}
+      style={filled ? { opacity: 1 } : undefined}
+    />
+  </TouchableOpacity>
+);
+
 export function ControlScreen({ navigation }: ControlScreenProps) {
   useKeepAlive();
   const volumeUpHold = useHoldRepeat(() => executeCommand(COMMANDS.VOLUME_UP, true), 150);
@@ -52,6 +108,15 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
   const { isConnected, isChecking, pingMs, checkConnection } = useAutoRetry();
   const { executeCommand, isLoading } = useCommand();
   const clipboardSyncEnabled = useStore((state) => state.clipboardSyncEnabled);
+
+  useEffect(() => {
+    if (!isConnected) {
+      volumeUpHold.stop();
+      volumeDownHold.stop();
+      scrollUpHold.stop();
+      scrollDownHold.stop();
+    }
+  }, [isConnected, volumeUpHold.stop, volumeDownHold.stop, scrollUpHold.stop, scrollDownHold.stop]);
 
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isKeyboardVisible, setKeyboardVisible] = useState(false);
@@ -126,14 +191,19 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
     const unsubProgress = FileTransferService.subscribe(setFileProgress);
     const unsubFiles = FileTransferService.subscribeReceivedFiles(loadReceivedFiles);
     const unsubSync = NotificationService.subscribeSyncEvents(async (ev) => {
+      const alertsEnabled = useStore.getState().incomingAlertsEnabled;
       if (ev.type === 'text' && ev.text) {
         try {
           await Clipboard.setStringAsync(ev.text);
-          showToast('Text received from PC');
+          if (alertsEnabled) {
+            showToast('Text received from PC');
+          }
         } catch {}
       } else if (ev.type === 'file' || ev.type === 'image') {
         FileTransferService.notifyReceivedFilesChanged();
-        showToast(`Saved ${ev.fileName || 'file'}`);
+        if (alertsEnabled) {
+          showToast(`Saved ${ev.fileName || 'file'}`);
+        }
       }
     });
     loadReceivedFiles();
@@ -491,44 +561,6 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
   const formattedPing = pingMs !== null ? `${pingMs} ms` : '-- ms';
 
-  // -------------------------------------------------------------------------
-  // Small local presentational helpers (kept in-file so this screen has no
-  // dependency on the old icon-bearing components)
-  // -------------------------------------------------------------------------
-  const SectionLabel = ({ title, icon }: { title: string; icon?: any }) => (
-    <View style={styles.sectionLabelRow}>
-      {icon ? <Feather name={icon} size={13} color={colors.textSecondary} style={{ marginRight: 6 }} /> : null}
-      <Text style={[styles.sectionLabelText, { color: colors.textSecondary }]}>{title.toUpperCase()}</Text>
-    </View>
-  );
-
-  const IconTrackButton = ({
-    icon,
-    onPress,
-    onPressIn,
-    onPressOut,
-    active,
-    filled,
-    size = 24,
-  }: {
-    icon: any;
-    onPress?: () => void;
-    onPressIn?: () => void;
-    onPressOut?: () => void;
-    active?: boolean;
-    filled?: boolean;
-    size?: number;
-  }) => (
-    <TouchableOpacity onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut} disabled={!isConnected} activeOpacity={0.6} style={styles.iconTrackBtn}>
-      <Feather
-        name={icon}
-        size={size}
-        color={active ? colors.apps : colors.textSecondary}
-        style={filled ? { opacity: 1 } : undefined}
-      />
-    </TouchableOpacity>
-  );
-
   const handlePlayPause = () => {
     setIsPlaying(!isPlaying);
     executeCommand(COMMANDS.PLAY_PAUSE);
@@ -569,7 +601,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
         {/* Quick Settings Card */}
         <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border }]}>
-          <SectionLabel title="Quick Settings" icon="settings" />
+          <SectionLabel title="Quick Settings" icon="settings" color={colors.textSecondary} />
           <View style={styles.tileRow}>
             <Text style={{ color: colors.text, fontWeight: 'bold' }}>Theme & Colors</Text>
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -591,7 +623,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
         {/* Clipboard & File Transfer */}
         <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border }]}>
-          <SectionLabel title="Clipboard & Files" icon="clipboard" />
+          <SectionLabel title="Clipboard & Files" icon="clipboard" color={colors.textSecondary} />
           <View style={styles.twoColRow}>
             <TouchableOpacity
               style={[styles.actionColBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]}
@@ -624,14 +656,28 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
                           const pickerResult = await ImagePicker.launchImageLibraryAsync({
                             mediaTypes: ['images'],
                             base64: true,
-                            quality: 0.5,
+                            quality: 0.7,
                           });
-                          if (!pickerResult.canceled && pickerResult.assets[0].base64) {
-                            await ApiService.setClipboardImage(connectedPC.ip, pickerResult.assets[0].base64);
-                            showToast('Image sent to PC!');
+                          if (!pickerResult.canceled && pickerResult.assets && pickerResult.assets.length > 0) {
+                            const asset = pickerResult.assets[0];
+                            let base64ToSend: string | null = null;
+                            try {
+                              base64ToSend = await FileTransferService.prepareClipboardImage(asset.uri);
+                            } catch {
+                              base64ToSend = null;
+                            }
+                            if (!base64ToSend) {
+                              base64ToSend = asset.base64 ?? null;
+                            }
+                            if (!base64ToSend) {
+                              showToast('Could not read selected image');
+                              return;
+                            }
+                            await ApiService.setClipboardImage(connectedPC.ip, base64ToSend);
+                            showToast('Image copied to PC clipboard!');
                           }
-                        } catch (e) {
-                          showToast('Failed to send image');
+                        } catch (e: any) {
+                          showToast(e?.message ? `Failed to send image: ${e.message}` : 'Failed to send image');
                         }
                       }
                     },
@@ -730,22 +776,62 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
         {/* Media & Volume (Directly below Clipboard) */}
         <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border }]}>
-          <SectionLabel title="Media & Volume" icon="music" />
+          <SectionLabel title="Media & Volume" icon="music" color={colors.textSecondary} />
           <View style={[styles.iconTrack, { backgroundColor: colors.surfaceVariant, borderColor: border, marginBottom: 10 }]}>
-            <IconTrackButton icon="volume-x" onPress={() => executeCommand(COMMANDS.MUTE)} />
-            <IconTrackButton icon="volume-1" {...volumeDownHold} />
-            <IconTrackButton icon="volume-2" {...volumeUpHold} />
+            <IconTrackButton
+              icon="volume-x"
+              onPress={() => executeCommand(COMMANDS.MUTE)}
+              disabled={!isConnected}
+              activeColor={colors.apps}
+              inactiveColor={colors.textSecondary}
+            />
+            <IconTrackButton
+              icon="volume-1"
+              onPressIn={volumeDownHold.onPressIn}
+              onPressOut={volumeDownHold.onPressOut}
+              disabled={!isConnected}
+              activeColor={colors.apps}
+              inactiveColor={colors.textSecondary}
+            />
+            <IconTrackButton
+              icon="volume-2"
+              onPressIn={volumeUpHold.onPressIn}
+              onPressOut={volumeUpHold.onPressOut}
+              disabled={!isConnected}
+              activeColor={colors.apps}
+              inactiveColor={colors.textSecondary}
+            />
           </View>
           <View style={[styles.iconTrack, { backgroundColor: colors.surfaceVariant, borderColor: border }]}>
-            <IconTrackButton icon="skip-back" onPress={() => executeCommand(COMMANDS.PREVIOUS)} />
-            <IconTrackButton icon={isPlaying ? "pause" : "play"} onPress={handlePlayPause} active filled />
-            <IconTrackButton icon="skip-forward" onPress={() => executeCommand(COMMANDS.NEXT)} />
+            <IconTrackButton
+              icon="skip-back"
+              onPress={() => executeCommand(COMMANDS.PREVIOUS)}
+              disabled={!isConnected}
+              activeColor={colors.apps}
+              inactiveColor={colors.textSecondary}
+            />
+            <IconTrackButton
+              icon={isPlaying ? "pause" : "play"}
+              onPress={handlePlayPause}
+              disabled={!isConnected}
+              active
+              filled
+              activeColor={colors.apps}
+              inactiveColor={colors.textSecondary}
+            />
+            <IconTrackButton
+              icon="skip-forward"
+              onPress={() => executeCommand(COMMANDS.NEXT)}
+              disabled={!isConnected}
+              activeColor={colors.apps}
+              inactiveColor={colors.textSecondary}
+            />
           </View>
         </View>
 
         {/* Navigation panel */}
         <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border }]}>
-          <SectionLabel title="Navigation" icon="move" />
+          <SectionLabel title="Navigation" icon="move" color={colors.textSecondary} />
 
           <View style={styles.dpadWrap}>
             <View style={[styles.dpad, { backgroundColor: colors.surfaceVariant, borderColor: colors.apps }]}>
@@ -783,7 +869,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
         {/* Apps + Shortcuts */}
         <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: border }]}>
           <View style={styles.tileRow}>
-            <SectionLabel title="Apps" icon="grid" />
+            <SectionLabel title="Apps" icon="grid" color={colors.textSecondary} />
             <TouchableOpacity style={[styles.addTile, { backgroundColor: colors.surfaceVariant, borderColor: borderStrong }]} onPress={() => setAppsModalVisible(true)} activeOpacity={0.7}>
               <Feather name="plus" size={18} color={colors.text} />
             </TouchableOpacity>
@@ -798,7 +884,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           </View>
 
           <View style={[styles.tileRow, { marginTop: spacing.sm }]}>
-            <SectionLabel title="Shortcuts" icon="zap" />
+            <SectionLabel title="Shortcuts" icon="zap" color={colors.textSecondary} />
             <TouchableOpacity style={[styles.addTile, { backgroundColor: colors.surfaceVariant, borderColor: borderStrong }]} onPress={() => setShortcutModalVisible(true)} activeOpacity={0.7}>
               <Feather name="plus" size={18} color={colors.text} />
             </TouchableOpacity>
@@ -814,9 +900,15 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
 
         {/* Mouse Trackpad */}
         <View style={[styles.panel, styles.trackpadPanel, { backgroundColor: colors.surface, borderColor: border }]}>
-          <SectionLabel title="Mouse" icon="mouse-pointer" />
+          <SectionLabel title="Mouse" icon="mouse-pointer" color={colors.textSecondary} />
 
-          <TouchableOpacity style={[styles.scrollBar, { backgroundColor: colors.surfaceVariant }]} {...scrollUpHold} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={[styles.scrollBar, { backgroundColor: colors.surfaceVariant }]}
+            onPressIn={scrollUpHold.onPressIn}
+            onPressOut={scrollUpHold.onPressOut}
+            disabled={!isConnected}
+            activeOpacity={0.7}
+          >
             <Feather name="chevron-up" size={12} color={colors.text} />
             <Text style={[styles.scrollBarText, { color: colors.text }]}>Scroll Up</Text>
           </TouchableOpacity>
@@ -835,7 +927,13 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={[styles.scrollBar, { backgroundColor: colors.surfaceVariant }]} {...scrollDownHold} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={[styles.scrollBar, { backgroundColor: colors.surfaceVariant }]}
+            onPressIn={scrollDownHold.onPressIn}
+            onPressOut={scrollDownHold.onPressOut}
+            disabled={!isConnected}
+            activeOpacity={0.7}
+          >
             <Text style={[styles.scrollBarText, { color: colors.text }]}>Scroll Down</Text>
             <Feather name="chevron-down" size={12} color={colors.text} />
           </TouchableOpacity>
@@ -856,7 +954,7 @@ export function ControlScreen({ navigation }: ControlScreenProps) {
           </View>
 
           <View style={[styles.panel, styles.powerPanel, { backgroundColor: colors.surface, borderColor: border }]}>
-            <SectionLabel title="Power" />
+            <SectionLabel title="Power" color={colors.textSecondary} />
             <View style={styles.powerGrid}>
               <TouchableOpacity style={[styles.powerBtn, { backgroundColor: colors.surfaceVariant, borderColor: border }]} onPress={() => showAlert('Hibernate', 'Are you sure you want to hibernate the PC?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Hibernate', style: 'destructive', onPress: async () => { await executeCommand(COMMANDS.HIBERNATE); exitToHome('PC is hibernating'); } }])} disabled={!isConnected} activeOpacity={0.7}>
                 <Feather name="moon" size={17} color={colors.text} />
@@ -1150,7 +1248,11 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   iconTrackBtn: {
-    padding: 2,
+    minWidth: 48,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
   },
 
   tileRow: {

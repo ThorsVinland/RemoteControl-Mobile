@@ -43,7 +43,9 @@ export default function App() {
           const pendingText = await FileTransferService.consumePendingClipboardText();
           if (pendingText) {
             await Clipboard.setStringAsync(pendingText);
-            showToast('Text received from PC copied to clipboard');
+            if (useStore.getState().incomingAlertsEnabled) {
+              showToast('Text received from PC copied to clipboard');
+            }
           }
         } catch {}
       }

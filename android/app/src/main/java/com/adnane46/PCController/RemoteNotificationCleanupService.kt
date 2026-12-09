@@ -280,7 +280,7 @@ class RemoteNotificationCleanupService : Service() {
                     if (res.status == "success") {
                         if (isAppInForeground) {
                             RemoteNotificationModule.emitSyncEvent("file", res.fileName)
-                        } else {
+                        } else if (RemoteNotificationModule.isIncomingAlertsEnabledInternal(appContext)) {
                             RemoteNotificationModule.notifyReceivedWithSound(
                                 appContext,
                                 "File received from PC",
@@ -300,11 +300,13 @@ class RemoteNotificationCleanupService : Service() {
                             RemoteNotificationModule.emitSyncEvent("text", null, text)
                         } else {
                             FileTransferHelper.trySetClipboardText(appContext, text)
-                            RemoteNotificationModule.notifyReceivedWithSound(
-                                appContext,
-                                "Text received from PC",
-                                "New text arrived"
-                            )
+                            if (RemoteNotificationModule.isIncomingAlertsEnabledInternal(appContext)) {
+                                RemoteNotificationModule.notifyReceivedWithSound(
+                                    appContext,
+                                    "Text received from PC",
+                                    "New text arrived"
+                                )
+                            }
                         }
                     }
                 }
@@ -319,7 +321,7 @@ class RemoteNotificationCleanupService : Service() {
                             val saved = FileTransferHelper.saveReceivedImageBytes(appContext, bytes, fileName)
                             if (isAppInForeground) {
                                 RemoteNotificationModule.emitSyncEvent("image", fileName)
-                            } else {
+                            } else if (RemoteNotificationModule.isIncomingAlertsEnabledInternal(appContext)) {
                                 RemoteNotificationModule.notifyReceivedWithSound(
                                     appContext,
                                     "File received from PC",

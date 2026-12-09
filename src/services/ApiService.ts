@@ -446,19 +446,25 @@ export class ApiService {
     }
   }
 
-  static async setClipboardImage(ip: string, base64Png: string): Promise<void> {
+  static async setClipboardImage(ip: string, base64Image: string): Promise<void> {
     const controller = new AbortController();
-    // مهلة أطول من النص لأن الصور أكبر حجماً وتحتاج وقت أطول للإرسال
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    // Longer timeout for higher resolution images over local Wi-Fi
+    const timeout = setTimeout(() => controller.abort(), 25000);
+    const cleaned = base64Image
+      .replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '')
+      .replace(/[\r\n\s]+/g, '');
     try {
       const response = await fetch(`http://${ip}:5000/clipboard/set-image`, {
         method: 'POST',
         signal: controller.signal,
         headers: { 'Content-Type': 'text/plain', 'Accept': 'text/plain' },
-        body: base64Png, // Sending raw base64 string to avoid JSON parser limits on PC
+        body: cleaned, // Sending raw base64 string to avoid JSON parser limits on PC
       });
       clearTimeout(timeout);
-      if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        throw new Error(errText || `HTTP Error: ${response.status}`);
+      }
     } catch (error) {
       clearTimeout(timeout);
       throw error;
